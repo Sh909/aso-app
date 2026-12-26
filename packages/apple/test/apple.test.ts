@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AppleHttpError, Gate, PAUSE_MS, RateLimitedError, parseAppReference, parseAppStoreSearch, parseHints, parseItunesSearch, parseWebSearch, storefrontHeader } from "../src/index.ts";
+import { AppleHttpError, Gate, PAUSE_MS, RateLimitedError, parseAppPage, parseAppReference, parseAppStoreSearch, parseHints, parseItunesSearch, parseWebSearch, storefrontHeader } from "../src/index.ts";
 
 function fakeClock() {
   let time = 1_000_000;
@@ -50,6 +50,13 @@ describe("lectura de respuestas", () => {
     expect(parseHints(xml("<dict><key>term</key>\n<string>q&amp;a &#241;</string><key>url</key><string>x</string></dict>"))).toEqual(["q&a ñ"]);
     expect(parseHints(xml(""))).toEqual([]);
     expect(() => parseHints("<html>error</html>")).toThrow();
+  });
+  it("página de la app: nombre y subtítulo, solo de la app pedida", () => {
+    const page = (lockup: object) => `<script type="application/json" id="serialized-server-data">${JSON.stringify({ data: [{ data: { lockup } }] })}</script>`;
+    expect(parseAppPage(page({ adamId: "7", title: "Uno & dos", subtitle: "Tres" }), 7)).toEqual({ title: "Uno & dos", subtitle: "Tres" });
+    expect(parseAppPage(page({ adamId: "7", title: "Uno" }), 7).subtitle).toBe("");
+    expect(() => parseAppPage(page({ adamId: "8", title: "Otra" }), 7)).toThrow();
+    expect(() => parseAppPage("<html></html>", 7)).toThrow();
   });
   it("iTunes", () => {
     expect(parseItunesSearch('{"results":[{"trackId":5,"trackName":"A"}]}').ids).toEqual([5]);

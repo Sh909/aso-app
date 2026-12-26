@@ -81,6 +81,25 @@ const MIGRATIONS = [
     PRIMARY KEY (research_id, keyword_id)
   );
   `,
+  `
+  -- 'draft': un borrador por idioma. 'live': una fila por cada versión publicada, para medir su efecto.
+  CREATE TABLE listings (
+    id INTEGER PRIMARY KEY,
+    app_id INTEGER NOT NULL REFERENCES apps(id) ON DELETE CASCADE,
+    locale TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('draft', 'live')),
+    title TEXT NOT NULL,
+    subtitle TEXT NOT NULL,
+    keywords TEXT,
+    day TEXT NOT NULL
+  );
+  CREATE UNIQUE INDEX one_draft ON listings (app_id, locale) WHERE kind = 'draft';
+  CREATE TABLE dismissed (
+    app_id INTEGER NOT NULL REFERENCES apps(id) ON DELETE CASCADE,
+    key TEXT NOT NULL,
+    PRIMARY KEY (app_id, key)
+  );
+  `,
 ];
 
 export function openDb(path: string = DEFAULT_DB): DatabaseSync {

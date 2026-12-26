@@ -1,6 +1,6 @@
 # Plan: herramienta de ASO para la App Store
 
-Fecha: 26-12-2026. Estado: fases 1 y 2 construidas; la popularidad es estimada hasta conectar Apple Ads. Fase 0 pendiente solo del contraste con un iPhone. Proyecto personal, de código abierto con licencia MIT.
+Fecha: 26-12-2026. Estado: fases 1, 2 y 3 construidas; la popularidad es estimada hasta conectar Apple Ads. Fase 0 pendiente solo del contraste con un iPhone. Proyecto personal, de código abierto con licencia MIT.
 
 ## 1. Qué vamos a construir
 
@@ -134,8 +134,8 @@ Añadir apps por enlace, palabras y países; búsqueda con control de velocidad;
 Sugerencias de palabras, dificultad, oportunidad, popularidad (Apple o estimada), detección de marcas, competidores y palabras que ellos tienen y tú no.
 **Hecho cuando:** de una palabra inicial sale una lista ordenada y explicada.
 
-### Fase 3. Mejorar
-Editor de título (30), subtítulo (30) y keywords (100) con contador, cobertura y duplicados; auditoría de la ficha; las 8 reglas; propuestas con IA por idioma.
+### Fase 3. Mejorar (construida; la IA se usa copiando un encargo)
+Editor de título (30 caracteres), subtítulo (30 caracteres) y keywords (100 bytes, según la [documentación de Apple](https://developer.apple.com/help/app-store-connect/reference/app-information/platform-version-information)) con contador, cobertura y duplicados; auditoría de la ficha; las 8 reglas; propuestas con IA por idioma.
 **Hecho cuando:** genera una ficha completa y válida para una de tus apps.
 
 ### Fase 4. Medir

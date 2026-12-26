@@ -31,14 +31,20 @@ export class Researcher {
   start(seed: string, country: string): { id: number; finished: Promise<void> } | null {
     if (this.progress.running || !this.#store.acquireLock(LOCK, this.#owner, LOCK_TTL_MS)) return null;
     const id = this.#store.createResearch(seed, country);
-    this.progress = { running: true, researchId: id, total: 0, done: 0, failed: 0, message: null };
-    return { id, finished: this.#run(id, seed, country) };
+    return { id, finished: this.#run(id, () => this.#candidates(id, seed, country)) };
   }
 
-  async #run(id: number, seed: string, country: string): Promise<void> {
-    const progress = this.progress;
+  /** Puntúa las palabras que sigue una app y aún no tienen una evaluación reciente. */
+  startTracked(appId: number): { finished: Promise<void> } | null {
+    if (this.progress.running || !this.#store.acquireLock(LOCK, this.#owner, LOCK_TTL_MS)) return null;
+    return { finished: this.#run(null, async () => this.#store.keywordRows(appId, 1).filter((row) => !this.#store.hasFreshEvaluation(row.id, EVALUATION_MAX_AGE_DAYS))) };
+  }
+
+  async #run(id: number | null, collect: () => Promise<Keyword[]>): Promise<void> {
+    const progress = { running: true, researchId: id, total: 0, done: 0, failed: 0, message: null as string | null };
+    this.progress = progress;
     try {
-      const candidates = await this.#candidates(id, seed, country);
+      const candidates = await collect();
       progress.total = candidates.length;
       for (const keyword of candidates) {
         this.#keepLock();
@@ -46,13 +52,13 @@ export class Researcher {
           if (!this.#store.hasFreshEvaluation(keyword.id, EVALUATION_MAX_AGE_DAYS)) await this.#evaluate(keyword);
         } catch (error) {
           progress.failed++;
-          this.#store.setResearchError(id, keyword.id, messageOf(error));
+          if (id !== null) this.#store.setResearchError(id, keyword.id, messageOf(error));
           if (error instanceof RateLimitedError) throw error;
         }
         progress.done++;
       }
     } catch (error) {
-      progress.message = `Investigación detenida: ${messageOf(error)}`;
+      progress.message = `Puntuación detenida: ${messageOf(error)}`;
     } finally {
       this.#store.releaseLock(LOCK, this.#owner);
       progress.running = false;

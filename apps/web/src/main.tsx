@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { type Change, addDays, localDay } from "@aso/core";
 import { type App, type Keyword, type Progress, type Top, call, countryName, formatDay, message } from "./api.ts";
 import { RankChart } from "./Chart.tsx";
+import { ImproveView } from "./Improve.tsx";
 import { GapsView, ResearchView } from "./Research.tsx";
 import "./style.css";
 
@@ -126,7 +127,7 @@ function AddKeywords({ app, storefronts, onAdded }: { app: App; storefronts: str
 }
 
 function AppView({ app, apps, storefronts, progress, startCheck, reloadApps }: { app: App; apps: App[]; storefronts: string[]; progress: Progress; startCheck: (body: object) => Promise<void>; reloadApps: () => Promise<void> }) {
-  const [tab, setTab] = useState<"track" | "research" | "gaps">("track");
+  const [tab, setTab] = useState<"track" | "research" | "improve" | "gaps">("track");
   const [rows, setRows] = useState<Keyword[] | null>(null);
   const [error, setError] = useState("");
   const [country, setCountry] = useState("");
@@ -168,9 +169,10 @@ function AppView({ app, apps, storefronts, progress, startCheck, reloadApps }: {
         <button className="danger" onClick={() => confirm(`¿Quitar ${app.name} de la lista? El historial de búsquedas se conserva.`) && act(() => call(`/apps/${app.id}`, "DELETE"))}>Quitar</button>
       </header>
       <div className="tabs" role="group" aria-label="Secciones">
-        {([["track", "Seguimiento"], ["research", "Investigar"], ["gaps", "Competidores"]] as const).map(([key, label]) => <button key={key} aria-pressed={tab === key} onClick={() => setTab(key)}>{label}</button>)}
+        {([["track", "Seguimiento"], ["research", "Investigar"], ["improve", "Mejorar"], ["gaps", "Competidores"]] as const).map(([key, label]) => <button key={key} aria-pressed={tab === key} onClick={() => setTab(key)}>{label}</button>)}
       </div>
       {tab === "research" && <ResearchView app={app} storefronts={storefronts} reloadApps={reloadApps} />}
+      {tab === "improve" && <ImproveView app={app} />}
       {tab === "gaps" && <GapsView app={app} apps={apps} reloadApps={reloadApps} />}
       {tab === "track" && <>
       <AddKeywords app={app} storefronts={storefronts} onAdded={async () => { await startCheck({}).catch(() => undefined); await Promise.all([load(), reloadApps()]); }} />

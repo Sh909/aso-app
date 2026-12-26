@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { AppInfo, SearchResult, Source } from "@aso/apple";
-import { type Change, type DayCheck, type Factor, addDays, changeSince, localDay, opportunity } from "@aso/core";
+import { type Change, type DayCheck, type Factor, type Listing, type LiveListing, type Recommendation, addDays, changeSince, localDay, opportunity, recommend } from "@aso/core";
 
 export interface Keyword { id: number; term: string; country: string }
 export interface AppRow extends AppInfo { country: string; keywordCount: number }
@@ -11,7 +11,10 @@ export interface KeywordRow extends Keyword {
   error: string | null;
   change1: Change; change7: Change; change30: Change;
   history: DayCheck[];
+  evaluation: Evaluation | null;
+  opportunity: number | null;
 }
+export interface LocaleListings { draft: Listing | null; live: LiveListing | null }
 export type Origin = "seed" | "hint" | "title";
 export interface Evaluation { popularity: number | null; popularitySource: "estimate" | "apple"; difficulty: number; factors: Factor[]; brand: boolean }
 export interface Research { id: number; seed: string; country: string; createdAt: string }
@@ -124,10 +127,12 @@ export class Store {
       .run(keyword.id, localDay(at), at.toISOString(), message);
   }
 
-  keywordRows(appId: number, days = 90): KeywordRow[] {
+  /** Palabras que sigue `appId`, con los puestos de `subject` (la propia app u otra). */
+  keywordRows(appId: number, days = 90, subject = appId): KeywordRow[] {
     const keywords = this.db.prepare(`
-      SELECT keywords.id, term, country FROM keywords JOIN tracked ON keyword_id = keywords.id
-      WHERE app_id = ? ORDER BY country, term`).all(appId) as unknown as Keyword[];
+      SELECT keywords.id, term, country, popularity, popularity_source, difficulty, factors, brand
+      FROM keywords JOIN tracked ON tracked.keyword_id = keywords.id LEFT JOIN evaluations ON evaluations.keyword_id = keywords.id
+      WHERE app_id = ? ORDER BY country, term`).all(appId) as unknown as (Keyword & EvaluationColumns)[];
     const searches = this.db.prepare(`
       SELECT searches.keyword_id, day, checked_at, source, result_ids FROM searches
       JOIN tracked ON tracked.keyword_id = searches.keyword_id AND app_id = ?
@@ -142,7 +147,7 @@ export class Store {
       const rows = byKeyword.get(keyword.id) ?? [];
       const toCheck = (row: SearchRow): DayCheck => {
         const ids = JSON.parse(row.result_ids) as number[];
-        const index = ids.indexOf(appId);
+        const index = ids.indexOf(subject);
         return { day: row.day, position: index === -1 ? null : index + 1, depth: ids.length };
       };
       // La gráfica y los cambios usan solo la fuente principal: la de respaldo ordena distinto.
@@ -152,8 +157,10 @@ export class Store {
       const last = rows.at(-1);
       const best = last && (perDay.get(last.day) ?? last);
       const comparable = best?.source === "appstore" ? history : [];
+      const evaluation = this.#evaluation(keyword);
       return {
-        ...keyword,
+        id: keyword.id, term: keyword.term, country: keyword.country, evaluation,
+        opportunity: evaluation && opportunity(evaluation.popularity, evaluation.difficulty, best ? toCheck(best).position : null),
         latest: best ? { ...toCheck(best), source: best.source, checkedAt: best.checked_at } : null,
         error: errors.get(keyword.id) ?? null,
         change1: changeSince(comparable, 1), change7: changeSince(comparable, 7), change30: changeSince(comparable, 30),
@@ -271,6 +278,45 @@ export class Store {
       const evaluation = this.#evaluation(row);
       return [{ id: row.id, term: row.term, country: row.country, mine, theirs, tracked: row.tracked === 1, evaluation, opportunity: evaluation && opportunity(evaluation.popularity, evaluation.difficulty, mine) }];
     }).sort((a, b) => (b.opportunity ?? -1) - (a.opportunity ?? -1) || a.theirs - b.theirs);
+  }
+
+  listings(appId: number): Record<string, LocaleListings> {
+    const rows = this.db.prepare("SELECT locale, kind, title, subtitle, keywords, day FROM listings WHERE app_id = ? ORDER BY id")
+      .all(appId) as unknown as (Listing & { locale: string; kind: "draft" | "live"; day: string })[];
+    const result: Record<string, LocaleListings> = {};
+    for (const { locale, kind, day, title, subtitle, keywords } of rows) {
+      const entry = (result[locale] ??= { draft: null, live: null });
+      const listing = { title, subtitle, keywords };
+      if (kind === "draft") entry.draft = listing;
+      else entry.live = { listing, since: day };
+    }
+    return result;
+  }
+
+  saveListing(appId: number, locale: string, kind: "draft" | "live", { title, subtitle, keywords }: Listing): void {
+    this.#transaction(() => {
+      this.db.prepare("DELETE FROM listings WHERE app_id = ? AND locale = ? AND kind = 'draft'").run(appId, locale);
+      const live = kind === "live" ? this.listings(appId)[locale]?.live?.listing : null;
+      // Volver a guardar lo mismo no reinicia la fecha desde la que se mide.
+      if (live && live.title === title && live.subtitle === subtitle && live.keywords === keywords) return;
+      this.db.prepare("INSERT INTO listings (app_id, locale, kind, title, subtitle, keywords, day) VALUES (?, ?, ?, ?, ?, ?, ?)")
+        .run(appId, locale, kind, title, subtitle, keywords, localDay(this.now()));
+    });
+  }
+
+  recommendations(appId: number): Recommendation[] {
+    const live = Object.fromEntries(Object.entries(this.listings(appId)).flatMap(([locale, entry]) => (entry.live ? [[locale, entry.live]] : [])));
+    const rivals = this.apps().filter((app) => app.id !== appId).map((app) => {
+      const rows = new Map(this.keywordRows(appId, 14, app.id).map((row) => [`${row.country}:${row.term}`, row.history]));
+      return { id: app.id, name: app.name, history: (term: string, country: string) => rows.get(`${country}:${term}`) ?? [] };
+    });
+    const dismissed = new Set((this.db.prepare("SELECT key FROM dismissed WHERE app_id = ?").all(appId) as { key: string }[]).map((row) => row.key));
+    const keywords = this.keywordRows(appId, 35).map((row) => ({ term: row.term, country: row.country, history: row.history, opportunity: row.opportunity, brand: row.evaluation?.brand ?? false }));
+    return recommend({ today: localDay(this.now()), keywords, rivals, live }).filter((item) => !dismissed.has(item.key));
+  }
+
+  dismiss(appId: number, key: string): void {
+    this.db.prepare("INSERT INTO dismissed (app_id, key) VALUES (?, ?) ON CONFLICT DO NOTHING").run(appId, key);
   }
 
   /** Cerrojo entre procesos: el servidor y la tarea diaria no deben consultar a Apple a la vez. */

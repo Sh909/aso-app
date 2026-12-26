@@ -41,6 +41,19 @@ export async function lookupApps(ids: number[], country: string): Promise<AppDet
   return json.results.map(parseItunesApp).filter((app) => app !== null);
 }
 
+/** Nombre y subtítulo públicos, tal como los enseña la web de la App Store. */
+export function parseAppPage(html: string, id: number): { title: string; subtitle: string } {
+  const json = /<script[^>]*id="serialized-server-data"[^>]*>(.*?)<\/script>/s.exec(html)?.[1];
+  const page = json ? (JSON.parse(json) as { data?: { data?: { lockup?: { adamId?: unknown; title?: unknown; subtitle?: unknown } } }[] }) : null;
+  const lockup = page?.data?.[0]?.data?.lockup;
+  if (!lockup || Number(lockup.adamId) !== id || typeof lockup.title !== "string") throw new Error("Formato inesperado en la página de la App Store");
+  return { title: lockup.title, subtitle: typeof lockup.subtitle === "string" ? lockup.subtitle : "" };
+}
+
+export async function fetchPublicListing(id: number, country: string, locale: string): Promise<{ title: string; subtitle: string }> {
+  return parseAppPage(await fetchApple(`https://apps.apple.com/${country}/app/id${id}?${new URLSearchParams({ l: locale })}`), id);
+}
+
 /** Acepta un enlace de la App Store o el número de la app. */
 export function parseAppReference(input: string): { id: number; country: string | null } | null {
   const text = input.trim();

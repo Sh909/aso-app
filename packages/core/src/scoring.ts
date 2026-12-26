@@ -25,7 +25,7 @@ export const simplify = (text: string): string =>
 export const wordsOf = (text: string): string[] => simplify(text).split(" ").filter(Boolean);
 
 // En estos sistemas de escritura las palabras no se separan con espacios.
-const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u;
+export const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}]/u;
 
 /** 1 si el título contiene la frase, 0,9 si contiene todas sus palabras y la mitad de la proporción en otro caso. */
 export function titleMatch(term: string, title: string): number {
@@ -95,7 +95,8 @@ export function looksLikeBrand(term: string, ranked: readonly Pick<RankedApp, "n
   return others.filter((app) => app.seller !== leader.seller && titleMatch(first, app.name) === 1).length < 2;
 }
 
-const EDGE_WORDS = new Set(
+/** Partículas que no aportan significado a una búsqueda. */
+export const EDGE_WORDS = new Set(
   ("a al con de del e el en la las lo los mi mis o para por sin su tu un una y tus app apps " +
     "an and by for from in my of on or the to with your free pro plus " +
     "au aux avec et le les pour sur und der die das fur mit von da do dos das e em o os para com um uma il gli di per su").split(" "),

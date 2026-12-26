@@ -2,7 +2,7 @@
 
 Herramienta local y gratuita para seguir y mejorar la visibilidad de apps en la App Store. Se ejecuta en tu Mac: sin cuentas, sin servidor externo y sin telemetría.
 
-**Estado:** fases 1 (rastreo) y 2 (investigación de palabras). El resto está en [PLAN.md](PLAN.md).
+**Estado:** fases 1 (rastreo), 2 (investigación de palabras) y 3 (mejora de la ficha). El resto está en [PLAN.md](PLAN.md).
 
 ## Qué hace
 
@@ -10,6 +10,7 @@ Herramienta local y gratuita para seguir y mejorar la visibilidad de apps en la 
 - Muestra el cambio a 1, 7 y 30 días y una gráfica de hasta 90 días.
 - Enseña las diez primeras apps de cada búsqueda.
 - **Investiga palabras:** a partir de una, encuentra hasta 20 variantes y las ordena por oportunidad, con popularidad estimada y dificultad explicada.
+- **Mejora la ficha:** editor de nombre, subtítulo y keywords por idioma, con límites reales, repeticiones y palabras cubiertas; propone el campo de keywords y recomienda qué hacer con [reglas fijas](docs/recomendaciones.md).
 - **Compara con competidores:** en qué palabras van por delante de ti.
 - Se actualiza sola cada día y exporta el historial a CSV.
 
@@ -50,6 +51,7 @@ Los datos se guardan en `data/aso.sqlite`. La variable `ASO_DB` permite usar otr
 - La fuente principal es la búsqueda interna de la App Store, que **Apple no documenta** y puede cambiar sin aviso. Revisa las condiciones de Apple antes de darle un uso comercial.
 - Se hacen como máximo 20 consultas por minuto a cada servidor: 100 palabras en 3 países tardan unos 15 minutos.
 - Solo mide iPhone.
+- No publica nada en la App Store: los cambios de ficha los haces tú en App Store Connect.
 
 ## Desarrollo
 

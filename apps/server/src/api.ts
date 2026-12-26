@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
-import { STOREFRONTS, isStorefront, lookupApps, parseAppReference } from "@aso/apple";
-import { csvCell, normalizeTerm, parseTerms } from "@aso/core";
+import { STOREFRONTS, fetchPublicListing, isStorefront, lookupApps, parseAppReference } from "@aso/apple";
+import { LOCALES, csvCell, normalizeTerm, parseTerms } from "@aso/core";
 import type { Checker } from "./checker.ts";
 import type { Researcher } from "./researcher.ts";
 import type { Store } from "./store.ts";
@@ -15,13 +15,15 @@ const toId = (value: string): number => {
   return Number.isSafeInteger(id) && id > 0 ? id : fail(400, "Identificador no válido");
 };
 
-export function createApi(store: Store, checker: Checker, researcher: Researcher, lookup: typeof lookupApps = lookupApps): Hono {
+export function createApi(store: Store, checker: Checker, researcher: Researcher, lookup: typeof lookupApps = lookupApps, publicListing: typeof fetchPublicListing = fetchPublicListing): Hono {
   const api = new Hono();
   const startCheck = (options: { appId?: number; force?: boolean }) => void checker.run(options);
   const ownApp = (value: string): number => {
     const id = toId(value);
     return store.hasApp(id) ? id : fail(404, "Esa app no está en tu lista");
   };
+
+  const knownLocale = (value: string): string => (Object.hasOwn(LOCALES, value) ? value : fail(400, "Idioma no válido"));
 
   // El servidor es solo local: rechaza otras webs que intenten usarlo desde el navegador.
   api.use(async (c, next) => {
@@ -125,6 +127,35 @@ export function createApi(store: Store, checker: Checker, researcher: Researcher
     return c.body(null, 204);
   });
   api.get("/api/apps/:id/gaps", (c) => c.json(store.gaps(ownApp(c.req.param("id")), ownApp(c.req.query("competitor") ?? ""))));
+
+  api.post("/api/apps/:id/evaluate", (c) => {
+    const started = researcher.startTracked(ownApp(c.req.param("id"))) ?? fail(409, "Ya hay una consulta a Apple en marcha. Espera a que termine");
+    void started.finished.then(() => checker.run());
+    return c.json(researcher.progress, 202);
+  });
+  api.get("/api/apps/:id/listings", (c) => c.json(store.listings(ownApp(c.req.param("id")))));
+  api.get("/api/apps/:id/listings/:locale/public", async (c) => {
+    const locale = knownLocale(c.req.param("locale"));
+    return c.json(await publicListing(ownApp(c.req.param("id")), LOCALES[locale]!, locale));
+  });
+  api.put("/api/apps/:id/listings/:locale", async (c) => {
+    const appId = ownApp(c.req.param("id"));
+    const locale = knownLocale(c.req.param("locale"));
+    const body = (await c.req.json()) as Record<string, unknown>;
+    const { kind, title, subtitle, keywords } = body;
+    if (kind !== "draft" && kind !== "live") return fail(400, "Tipo de ficha no válido");
+    if (typeof title !== "string" || typeof subtitle !== "string" || (keywords !== null && typeof keywords !== "string")) return fail(400, "Faltan campos de la ficha");
+    if (title.length + subtitle.length + (keywords ?? "").length > 2000) fail(400, "La ficha es demasiado larga");
+    store.saveListing(appId, locale, kind, { title: title.trim(), subtitle: subtitle.trim(), keywords: keywords?.trim() ?? null });
+    return c.json(store.listings(appId)[locale]);
+  });
+  api.get("/api/apps/:id/recommendations", (c) => c.json(store.recommendations(ownApp(c.req.param("id")))));
+  api.post("/api/apps/:id/recommendations/dismiss", async (c) => {
+    const { key } = (await c.req.json()) as { key?: unknown };
+    if (typeof key !== "string" || !key || key.length > 500) return fail(400, "Falta la recomendación");
+    store.dismiss(ownApp(c.req.param("id")), key);
+    return c.body(null, 204);
+  });
 
   api.get("/api/apps/:id/export.csv", (c) => {
     const appId = ownApp(c.req.param("id"));

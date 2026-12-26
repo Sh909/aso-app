@@ -1,10 +1,11 @@
-import type { Change, DayCheck, Factor } from "@aso/core";
+import type { Change, DayCheck, Factor, Listing, LiveListing } from "@aso/core";
 
 export interface App { id: number; name: string; seller: string | null; icon: string | null; country: string; rating: number | null; ratingCount: number | null; keywordCount: number }
 export interface Keyword {
   id: number; term: string; country: string; error: string | null; history: DayCheck[];
   latest: (DayCheck & { source: "appstore" | "itunes"; checkedAt: string }) | null;
   change1: Change; change7: Change; change30: Change;
+  evaluation: Evaluation | null; opportunity: number | null;
 }
 export interface Progress { running: boolean; total: number; done: number; failed: number; message: string | null }
 export interface Top { source: string | null; checkedAt?: string; apps: { position: number; id: number; name: string | null; icon: string | null; seller: string | null; rating: number | null; ratingCount: number | null }[] }
@@ -14,6 +15,11 @@ export interface ResearchItem { id: number; seed: string; country: string; creat
 export interface ResearchProgress extends Progress { researchId: number | null }
 export interface ResearchRow { id: number; term: string; country: string; origin: "seed" | "hint" | "title"; error: string | null; evaluation: Evaluation | null; opportunity: number | null; position: number | null; tracked: boolean }
 export interface GapRow { id: number; term: string; country: string; mine: number | null; theirs: number; tracked: boolean; evaluation: Evaluation | null; opportunity: number | null }
+
+export type Listings = Record<string, { draft: Listing | null; live: LiveListing | null }>;
+
+const languages = new Intl.DisplayNames("es", { type: "language" });
+export const localeName = (code: string): string => languages.of(code) ?? code;
 
 export const message = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 

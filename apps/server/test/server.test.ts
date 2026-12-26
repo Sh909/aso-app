@@ -152,6 +152,27 @@ describe("Researcher", () => {
   });
 });
 
+describe("fichas", () => {
+  const one = { title: "Uno", subtitle: "", keywords: null };
+  it("republicar lo mismo conserva la fecha; un cambio la renueva", () => {
+    store.saveListing(1, "es-ES", "live", one);
+    nextDay();
+    store.saveListing(1, "es-ES", "draft", { ...one, title: "Dos" });
+    expect(store.listings(1)["es-ES"]).toMatchObject({ draft: { title: "Dos" }, live: { since: "2026-12-10" } });
+    store.saveListing(1, "es-ES", "live", one);
+    expect(store.listings(1)["es-ES"]).toMatchObject({ draft: null, live: { since: "2026-12-10" } });
+    store.saveListing(1, "es-ES", "live", { ...one, title: "Dos" });
+    expect(store.listings(1)["es-ES"]!.live).toEqual({ listing: { ...one, title: "Dos" }, since: "2026-12-11" });
+  });
+  it("puntúa las palabras seguidas sin crear una investigación", async () => {
+    const researcher = new Researcher(store, fakeApple());
+    await researcher.startTracked(1)!.finished;
+    expect(row().evaluation).not.toBeNull();
+    expect(row().opportunity).not.toBeNull();
+    expect(store.researches()).toEqual([]);
+  });
+});
+
 describe("Store", () => {
   it("un competidor añadido después aprovecha las búsquedas guardadas", async () => {
     await new Checker(store, async () => found([7, 1])).run();
@@ -209,6 +230,18 @@ describe("API", () => {
     expect((await send({ seed: "otra", country: "es" })).status).toBe(409);
     expect((await server.request("http://localhost/api/research/1?app=1")).status).toBe(200);
     expect((await server.request("http://localhost/api/research/1")).status).toBe(400);
+  });
+  it("guarda fichas y recomienda, y recuerda lo descartado", async () => {
+    const server = api();
+    const put = (locale: string, body: unknown) => server.request(`http://localhost/api/apps/1/listings/${locale}`, { method: "PUT", body: JSON.stringify(body) });
+    expect((await put("zz", { kind: "live", title: "a", subtitle: "", keywords: null })).status).toBe(400);
+    expect((await put("es-ES", { kind: "live", title: 3, subtitle: "", keywords: null })).status).toBe(400);
+    expect((await put("es-ES", { kind: "live", title: "Uno", subtitle: "", keywords: "tv" })).status).toBe(200);
+    const list = async () => (await (await server.request("http://localhost/api/apps/1/recommendations")).json()) as { key: string; rule: string }[];
+    const [first] = await list();
+    expect(first!.rule).toBe("fix-listing");
+    await server.request("http://localhost/api/apps/1/recommendations/dismiss", { method: "POST", body: JSON.stringify({ key: first!.key }) });
+    expect(await list()).toEqual([]);
   });
   it("exporta CSV", async () => {
     await new Checker(store, async () => found([2, 1])).run();
