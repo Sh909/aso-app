@@ -1,6 +1,6 @@
 # Plan: herramienta de ASO para la App Store
 
-Fecha: 26-12-2026. Estado: fases 1 a 5 construidas. Faltan las métricas de App Store Connect, y probar el envío de borradores con una cuenta real: ambas cosas necesitan una clave; la popularidad es estimada hasta conectar Apple Ads. Fase 0 pendiente solo del contraste con un iPhone. Proyecto personal, de código abierto con licencia MIT.
+Fecha: 26-12-2026. Estado: fases 1 a 5 construidas y publicadas en la versión 0.2.0. Faltan las métricas de App Store Connect, y probar el envío de borradores con una cuenta real: ambas cosas necesitan una clave; la popularidad es estimada hasta conectar Apple Ads. Fase 0 pendiente solo del contraste con un iPhone. Proyecto personal, de código abierto con licencia MIT.
 
 ## 1. Qué vamos a construir
 
@@ -161,3 +161,12 @@ Enviar borradores a App Store Connect con tu confirmación y sin mandar a revisi
 
 - **Tomada:** uso personal, código abierto con licencia MIT. No se copia código de los proyectos AGPL ni Commons Clause.
 - **Pendiente:** conexión con Apple Ads, para la popularidad oficial, y con App Store Connect, para las métricas de la fase 4.
+
+## 9. Por dónde seguir
+
+1. Probar el envío a App Store Connect con una cuenta real, empezando por un cambio pequeño. Si va bien, quitar el aviso de los README; si falla, corregirlo en una 0.2.1.
+2. Probar el servidor MCP dentro de Claude Code.
+3. Dejar la tarea diaria siete días seguidos (`npm run schedule:install`) y contrastar una muestra de posiciones con un iPhone. Con eso se cierran las fases 0 y 1.
+4. Revisar el informe de cambios y los umbrales de los avisos con historial real: hasta ahora solo se han visto con datos simulados.
+5. Métricas de App Store Connect (impresiones y descargas). Necesitan una clave con rol Admin.
+6. Popularidad oficial con Apple Ads. Necesita una cuenta.
