@@ -1,7 +1,8 @@
-import { type Change, type DayCheck, type Factor, type Impact, type Listing, type ListingChange, type LiveListing, translateMessage } from "@aso/core";
+import { type AlertData, type Change, type DayCheck, type Factor, type Impact, type Listing, type ListingChange, type LiveListing, translateMessage } from "@aso/core";
 import { currentLang, dateLocale, t } from "./i18n.ts";
 
-export interface App { id: number; name: string; seller: string | null; icon: string | null; country: string; rating: number | null; ratingCount: number | null; keywordCount: number }
+export interface App { id: number; name: string; seller: string | null; icon: string | null; country: string; rating: number | null; ratingCount: number | null; keywordCount: number; own: boolean }
+export interface Alert { id: number; appId: number | null; app: string | null; day: string; read: boolean; data: AlertData }
 export interface Keyword {
   id: number; term: string; country: string; error: string | null; history: DayCheck[];
   latest: (DayCheck & { source: "appstore" | "itunes"; checkedAt: string }) | null;

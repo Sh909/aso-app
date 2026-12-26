@@ -102,24 +102,29 @@ export const EDGE_WORDS = new Set(
     "au aux avec et le les pour sur und der die das fur mit von da do dos das e em o os para com um uma il gli di per su").split(" "),
 );
 
-/** Frases de una a tres palabras que se repiten en los nombres de varias apps, de más a menos frecuentes. */
+/** Frases distintas de una a tres palabras que no empiezan ni acaban en una de `edges`. */
+export function phrasesIn(text: string, edges: ReadonlySet<string> = EDGE_WORDS): Set<string> {
+  const found = new Set<string>();
+  // La puntuación separa frases: «Monefy: Control de gastos» no contiene «monefy control».
+  for (const part of text.normalize("NFC").toLowerCase().split(/[^\p{L}\p{N}\p{M}\s'’]+/u)) {
+    const words = part.split(/\s+/).filter(Boolean);
+    const edge = words.map((word) => edges.has(simplify(word)) || edges.has(simplify(word.replace(/['’]/g, ""))));
+    for (let size = 1; size <= 3; size++) {
+      for (let i = 0; i + size <= words.length; i++) {
+        if (edge[i] || edge[i + size - 1]) continue;
+        const phrase = words.slice(i, i + size).join(" ");
+        if (phrase.length >= 3 && !/^\d+$/.test(phrase)) found.add(phrase);
+      }
+    }
+  }
+  return found;
+}
+
+/** Frases que se repiten en los nombres de varias apps, de más a menos frecuentes. */
 export function commonPhrases(names: readonly string[], minimum = 3): string[] {
   const counts = new Map<string, number>();
   for (const name of names) {
-    const found = new Set<string>();
-    // La puntuación separa frases: «Monefy: Control de gastos» no contiene «monefy control».
-    for (const part of name.normalize("NFC").toLowerCase().split(/[^\p{L}\p{N}\p{M}\s'’]+/u)) {
-      const words = part.split(/\s+/).filter(Boolean);
-      for (let size = 1; size <= 3; size++) {
-        for (let i = 0; i + size <= words.length; i++) {
-          const slice = words.slice(i, i + size);
-          if (EDGE_WORDS.has(simplify(slice[0]!)) || EDGE_WORDS.has(simplify(slice.at(-1)!))) continue;
-          const phrase = slice.join(" ");
-          if (phrase.length >= 3 && !/^\d+$/.test(phrase)) found.add(phrase);
-        }
-      }
-    }
-    for (const phrase of found) counts.set(phrase, (counts.get(phrase) ?? 0) + 1);
+    for (const phrase of phrasesIn(name)) counts.set(phrase, (counts.get(phrase) ?? 0) + 1);
   }
   const kept = [...counts].filter(([, count]) => count >= minimum);
   return kept

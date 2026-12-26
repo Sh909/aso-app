@@ -40,6 +40,7 @@ daysAgo(60);
 const info = NAMES.map(([name, seller, ratingCount, color, shape], i) => ({ id: ids[i]!, name, seller, ratingCount, rating: 4.3 + (i % 5) / 10, icon: icon(color, shape) }));
 store.addApp(info[0]!, "us");
 store.addApp(info[1]!, "us");
+store.setOwn(rival, false);
 store.saveAppInfo(info, "us");
 
 /** Puesto antes del cambio de nombre, puesto después, popularidad y puesto del competidor. */
@@ -66,7 +67,7 @@ for (let day = 55; day >= 0; day--) {
   const live = day <= CHANGED;
   const next = live ? { ...state, title: "Pocketleaf: Budget Planner", version: "2.4" } : state;
   store.saveState(mine, "us", next);
-  store.saveState(rival, "us", { ...state, title: "Coinharbor - Expense Tracker", version: "8.1" });
+  store.saveState(rival, "us", { ...state, title: "Coinharbor - Expense Tracker", subtitle: day <= 4 ? "Budget planner and bills" : "Track every expense", version: "8.1" });
   if (day === 55 || day === CHANGED) store.saveListing(mine, "en-US", "live", { title: next.title, subtitle: next.subtitle, keywords: "expense,tracker,bills,savings,goals,family,spending" });
   for (const [index, word] of words.entries()) {
     if (day === 41) continue; // Un día sin medir, para enseñar el hueco.
@@ -80,8 +81,32 @@ for (let day = 55; day >= 0; day--) {
     for (const [position, app] of insert) list.splice(position - 1, 0, app);
     store.saveSearch(word, { source: "appstore", ids: list, apps: [] });
   }
+  store.raiseAlerts();
 }
+/** Reseñas inventadas: estrellas, título, texto y hace cuántos días. */
+const REVIEWS: [rating: number, title: string, body: string, ago: number][] = [
+  [5, "Finally a simple one", "Simple design and no bank login. I add an expense in two taps.", 1], [1, "Lost my data", "Sync problems again. I changed phones and half of my budget was gone.", 2],
+  [5, "Great for couples", "We share a budget and it just works. Love the simple design.", 3], [2, "Sync problems", "Good idea, but there are sync problems between my iPhone and iPad.", 4],
+  [4, "Nearly perfect", "The simple design won me over. I would like a dark icon.", 6], [5, "Helped me save", "The savings goals keep me honest. Best budget planner I have tried.", 8],
+  [1, "Export is broken", "CSV export fails every month and support has not answered.", 9], [5, "Clear and calm", "Savings goals, categories and nothing else. Exactly right.", 12],
+  [3, "Fine", "Does the job. The widget could be bigger.", 15], [2, "Sync problems after the update", "Everything was fine until the last version. Now it duplicates entries.", 16],
+  [5, "My favorite", "I check my savings goals every morning.", 19], [4, "Good value", "A one-time price instead of a subscription. Thank you.", 24],
+  [1, "Export does not work", "CSV export gives me an empty file.", 28], [5, "Easy", "Even my parents use it. Simple design, big numbers.", 33],
+  [2, "Needs work", "CSV export mixes up the dates.", 38], [4, "Solid", "Quick to use, and the monthly view is clear.", 41], [3, "Okay", "Nice, but I miss recurring bills.", 46], [5, "Love it", "Savings goals plus reminders. That is all I needed.", 52],
+];
+const feed = REVIEWS.map(([rating, title, body, ago], i) => ({ id: `demo-${i}`, rating, title, body, version: ago <= CHANGED ? "2.4" : "2.3", ago }));
+const reviewsUntil = (ago: number) => feed.filter((review) => review.ago >= ago).map(({ ago: written, ...review }) => {
+  const at = new Date(today);
+  at.setDate(at.getDate() - written);
+  return { ...review, writtenAt: at.toISOString() };
+});
+daysAgo(10);
+store.saveReviews(mine, "us", reviewsUntil(10));
+daysAgo(2);
+store.saveReviews(mine, "us", reviewsUntil(2));
 daysAgo(0);
+store.saveReviews(mine, "us", reviewsUntil(0));
+store.saveReviews(rival, "us", []);
 for (const word of words) {
   const ranked = store.latestResults(word.id)!.ids.slice(0, 10).flatMap((id) => info.find((app) => app.id === id) ?? []);
   const { score, factors } = difficulty(word.term, ranked.map((app) => ({ ...app, releasedAt: "2021-03-01", updatedAt: localDay(now) })), now);

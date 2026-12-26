@@ -1,10 +1,16 @@
 import { type Context, Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
-import { STOREFRONTS, fetchPublicListing, isStorefront, lookupApps, parseAppReference } from "@aso/apple";
-import { LOCALES, csvCell, normalizeTerm, parseTerms } from "@aso/core";
+import { Connect, STOREFRONTS, fetchPublicListing, isStorefront, lookupApps, parseAppReference } from "@aso/apple";
+import { LOCALES, type Listing, csvCell, lintListing, localDay, normalizeTerm, parseTerms, summarizeReviews } from "@aso/core";
 import type { Checker } from "./checker.ts";
+import { readKey } from "./credentials.ts";
 import type { Researcher } from "./researcher.ts";
 import type { Store } from "./store.ts";
+
+const savedConnect = (): Connect | null => {
+  const key = readKey();
+  return key && new Connect(key);
+};
 
 const MAX_NEW = 500;
 const fail = (status: 400 | 404 | 409, message: string): never => {
@@ -16,7 +22,7 @@ const toId = (value: string): number => {
   return Number.isSafeInteger(id) && id > 0 ? id : fail(400, "Identificador no válido");
 };
 
-export function createApi(store: Store, checker: Checker, researcher: Researcher, lookup: typeof lookupApps = lookupApps, publicListing: typeof fetchPublicListing = fetchPublicListing): Hono {
+export function createApi(store: Store, checker: Checker, researcher: Researcher, lookup: typeof lookupApps = lookupApps, publicListing: typeof fetchPublicListing = fetchPublicListing, connect: () => Pick<Connect, "read" | "write"> | null = savedConnect): Hono {
   const api = new Hono();
   const startCheck = (options: { appId?: number; force?: boolean }) => void checker.run(options);
   const ownApp = (value: string): number => {
@@ -54,6 +60,42 @@ export function createApi(store: Store, checker: Checker, researcher: Researcher
     if (!app) return fail(404, `No encuentro esa app en la tienda ${country.toUpperCase()}`);
     store.addApp(app, country);
     return c.json(app, 201);
+  });
+
+  api.patch("/api/apps/:id", async (c) => {
+    const { own } = (await c.req.json()) as { own?: unknown };
+    if (typeof own !== "boolean") return fail(400, "Petición mal formada");
+    store.setOwn(ownApp(c.req.param("id")), own);
+    return c.body(null, 204);
+  });
+
+  api.get("/api/alerts", (c) => c.json(store.alerts()));
+  api.post("/api/alerts/read", async (c) => {
+    const { lastId } = (await c.req.json()) as { lastId?: unknown };
+    store.readAlerts(toId(String(lastId)));
+    return c.body(null, 204);
+  });
+
+  api.get("/api/apps/:id/reviews", (c) => {
+    const all = store.reviews(ownApp(c.req.param("id")));
+    const country = c.req.query("country");
+    const reviews = country ? all.filter((review) => review.country === country) : all;
+    return c.json({ countries: [...new Set(all.map((review) => review.country))].sort(), summary: summarizeReviews(reviews, localDay(store.now())), reviews });
+  });
+
+  api.get("/api/connect", (c) => c.json({ connected: connect() !== null }));
+  const connected = () => connect() ?? fail(409, "App Store Connect no está conectado");
+  api.get("/api/apps/:id/connect/:locale", async (c) => c.json(await connected().read(ownApp(c.req.param("id")), knownLocale(c.req.param("locale")))));
+  // Solo escribe en la versión en preparación, y solo si sigue como se enseñó al confirmar.
+  api.put("/api/apps/:id/connect/:locale", async (c) => {
+    const { listing, expected } = (await c.req.json()) as { listing?: Partial<Listing>; expected?: Record<string, unknown> };
+    const texts = expected && (["title", "subtitle", "keywords"] as const).every((field) => expected[field] === null || typeof expected[field] === "string");
+    if (!texts || typeof listing?.title !== "string" || typeof listing.subtitle !== "string") return fail(400, "Faltan campos de la ficha");
+    const before = expected as unknown as { title: string | null; subtitle: string | null; keywords: string | null };
+    // Sin keywords en el editor no se sabe qué poner: se dejan las que haya.
+    const next = { title: listing.title.trim(), subtitle: listing.subtitle.trim(), keywords: typeof listing.keywords === "string" ? listing.keywords.trim() : (before.keywords ?? "") };
+    if (lintListing(next).some((issue) => issue.level === "error")) fail(400, "La ficha no cumple los límites de Apple. Corrígela antes de enviarla");
+    return c.json(await connected().write(ownApp(c.req.param("id")), knownLocale(c.req.param("locale")), next, before));
   });
 
   api.delete("/api/apps/:id", (c) => {

@@ -1,6 +1,6 @@
 # Plan: herramienta de ASO para la App Store
 
-Fecha: 26-12-2026. Estado: fases 1 a 4 construidas, salvo las métricas de App Store Connect, que necesitan una clave; la popularidad es estimada hasta conectar Apple Ads. Fase 0 pendiente solo del contraste con un iPhone. Proyecto personal, de código abierto con licencia MIT.
+Fecha: 26-12-2026. Estado: fases 1 a 5 construidas. Faltan las métricas de App Store Connect, y probar el envío de borradores con una cuenta real: ambas cosas necesitan una clave; la popularidad es estimada hasta conectar Apple Ads. Fase 0 pendiente solo del contraste con un iPhone. Proyecto personal, de código abierto con licencia MIT.
 
 ## 1. Qué vamos a construir
 
@@ -142,7 +142,7 @@ Editor de título (30 caracteres), subtítulo (30 caracteres) y keywords (100 by
 Detección automática de cambios en fichas, marcas en las gráficas, comparación antes/después a 7, 14 y 28 días, métricas de App Store Connect.
 **Hecho cuando:** cada cambio tiene su informe, con aviso de que coincidir en el tiempo no demuestra la causa.
 
-### Fase 5. Publicar y ampliar
+### Fase 5. Publicar y ampliar (construida; el envío a App Store Connect, sin probar con una cuenta real)
 Enviar borradores a App Store Connect con tu confirmación y sin mandar a revisión; servidor MCP; alertas; análisis de reseñas.
 
 **Fuera por ahora:** Google Play, varios usuarios, versión en la nube, generador de capturas, gestión de campañas de Apple Ads.

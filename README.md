@@ -63,6 +63,39 @@ It detects changes to the name, subtitle, description, icon, screenshots, price 
 
 ![Changes screen: a renamed app, with the position of each keyword before and after the change](docs/images/changes.png)
 
+### Read your reviews
+
+Reviews are fetched daily for the app's country and those of its keywords. See the average by period and version, and what keeps coming up in bad and good reviews.
+
+![Reviews screen: averages by period, a star breakdown, recurring topics in bad and good reviews, and the reviews themselves](docs/images/reviews.png)
+
+### Get alerts
+
+You are told about sustained drops, entering or leaving the top ten, new 1 and 2 star reviews, competitor listing changes, and Apple not responding for two days. On macOS the daily check also shows a notification. Mark competitors with **Competitor's app** so that only their listing changes alert you.
+
+### Ask Claude
+
+An [MCP](https://modelcontextprotocol.io) server lets Claude read your rankings, reviews and recommendations, check a listing against Apple's limits, save drafts and add keywords. It works on the local database: it never contacts Apple or App Store Connect.
+
+```bash
+claude mcp add aso-app -- node "$PWD/apps/server/src/mcp.ts"   # run inside the project folder
+```
+
+What Claude reads through it, reviews included, is sent to Anthropic like the rest of your conversation.
+
+### Send drafts to App Store Connect
+
+Optional. Create a team key with the **App Manager** role in App Store Connect, under Users and Access → Integrations, and connect it:
+
+```bash
+npm run asc:connect -- AuthKey_XXXXXXXXXX.p8 ISSUER_ID   # npm run asc:remove deletes it
+```
+
+The key is stored in the macOS Keychain. On other systems, set `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_KEY_FILE`. Under **Improve** you can then fetch your live listing, private keywords included, compare it with your draft, and send the changes to the version you are preparing. You confirm every update, and the app never creates versions or submits them for review.
+
+> [!WARNING]
+> Sending to App Store Connect follows Apple's official API specification but has only been tested against a simulated server, not a real account. Check the result in App Store Connect.
+
 ## Daily updates
 
 On macOS, schedule the daily check with `launchd`:
@@ -95,13 +128,13 @@ More detail, in Spanish: [scores](docs/puntuaciones.md) · [recommendation rules
 - Requests are capped at 20 per minute per Apple server, so 100 keywords in 3 countries take about 15 minutes.
 - It only measures iPhone search, not iPad, Mac or Google Play.
 - Rankings that move after a change don't prove the change caused it.
-- It never publishes anything: you make listing changes yourself in App Store Connect.
+- It never submits anything for review: you do that in App Store Connect.
+- Reviews cover up to the 200 most recent per country, plus whatever arrives later. Topics come from word counts, so they are a guide, not a reading.
 
 ## Roadmap
 
 - Official popularity from Apple Ads
 - Impressions and downloads from App Store Connect
-- MCP server, alerts and review analysis
 
 The full [plan](docs/plan.md), in Spanish, also compares 14 open-source ASO projects.
 
@@ -116,7 +149,7 @@ npm run typecheck
 
 | Folder | Contents |
 |---|---|
-| `apps/server` | API, SQLite storage and daily check |
+| `apps/server` | API, SQLite storage, daily check and MCP server |
 | `apps/web` | React interface |
 | `packages/core` | Scores and rules, with no network or database access |
 | `packages/apple` | One module per Apple data source, plus rate limiting |

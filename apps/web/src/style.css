@@ -120,3 +120,21 @@ dt { width: 90px; flex: none; color: var(--muted); }
 dd { margin: 0; overflow-wrap: anywhere; min-width: 0; }
 del { color: var(--muted); }
 ins { text-decoration: none; font-weight: 600; }
+nav small.badge { background: var(--accent); color: #fff; border-radius: 9px; padding: 1px 7px; font-weight: 600; }
+.unread { display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: var(--accent); }
+.chip[aria-pressed="true"] { border-color: var(--accent); background: var(--hover); }
+.topics { display: grid; gap: 14px; }
+.topics h3 { margin: 0 0 8px; }
+.scores { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); margin-bottom: 12px; }
+.scores div { display: block; }
+.scores dt { width: auto; font-size: 12px; }
+.scores strong { font-size: 18px; }
+.stars { display: grid; gap: 4px; margin-bottom: 12px; }
+.stars li { display: grid; grid-template-columns: 40px 1fr 40px; gap: 10px; align-items: center; }
+.stars [aria-pressed="true"] { font-weight: 700; }
+.bar { height: 8px; border-radius: 4px; background: var(--hover); overflow: hidden; }
+.bar span { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
+.reviews { display: grid; gap: 10px; }
+.reviews li { display: grid; gap: 6px; }
+.reviews .body { white-space: pre-line; overflow-wrap: anywhere; }
+.compare td { white-space: normal; overflow-wrap: anywhere; }

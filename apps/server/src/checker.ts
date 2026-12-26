@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { RateLimitedError, type SearchResult, type StoreState, searchAppStore, searchItunes } from "@aso/apple";
+import { type PublicReview, RateLimitedError, type SearchResult, type StoreState, searchAppStore, searchItunes } from "@aso/apple";
 import type { Store } from "./store.ts";
 
 type Search = (term: string, country: string) => Promise<SearchResult>;
 type ReadState = (appId: number, country: string) => Promise<StoreState | null>;
+type ReadReviews = (appId: number, country: string, known: (id: string) => boolean) => Promise<PublicReview[]>;
 export interface Progress { running: boolean; total: number; done: number; failed: number; message: string | null }
 
 export const LOCK = "check";
@@ -17,14 +18,16 @@ export class Checker {
   readonly #primary: Search;
   readonly #backup: Search;
   readonly #readState: ReadState | null;
+  readonly #readReviews: ReadReviews | null;
   readonly #owner = randomUUID();
 
-  /** Sin `readState` no se vigilan los cambios de ficha. */
-  constructor(store: Store, primary: Search = searchAppStore, backup: Search = searchItunes, readState: ReadState | null = null) {
+  /** Sin `readState` no se vigilan los cambios de ficha y sin `readReviews` no se consultan las reseñas. */
+  constructor(store: Store, primary: Search = searchAppStore, backup: Search = searchItunes, readState: ReadState | null = null, readReviews: ReadReviews | null = null) {
     this.#store = store;
     this.#primary = primary;
     this.#backup = backup;
     this.#readState = readState;
+    this.#readReviews = readReviews;
   }
 
   /**
@@ -59,6 +62,9 @@ export class Checker {
         progress.done++;
       }
       if (!progress.message) await this.#watchListings(progress);
+      if (!progress.message) await this.#watchReviews(progress);
+      this.#store.raiseAlerts();
+      if (!progress.message && progress.failed > 0 && progress.failed >= progress.done) this.#store.raiseFailure(progress.failed);
     } catch (error) {
       progress.message = messageOf(error);
     } finally {
@@ -69,17 +75,32 @@ export class Checker {
   }
 
   async #watchListings(progress: Progress): Promise<void> {
-    if (!this.#readState) return;
-    const targets = this.#store.pendingStates();
+    const read = this.#readState;
+    if (!read) return;
+    await this.#watch(progress, this.#store.pendingStates(), "la ficha", async (appId, country) => {
+      const state = await read(appId, country);
+      if (state && this.#store.hasApp(appId)) this.#store.saveState(appId, country, state);
+    });
+  }
+
+  async #watchReviews(progress: Progress): Promise<void> {
+    const read = this.#readReviews;
+    if (!read) return;
+    await this.#watch(progress, this.#store.pendingReviews(), "las reseñas de", async (appId, country) => {
+      const reviews = await read(appId, country, (id) => this.#store.hasReview(appId, id));
+      if (this.#store.hasApp(appId)) this.#store.saveReviews(appId, country, reviews);
+    });
+  }
+
+  async #watch(progress: Progress, targets: { appId: number; country: string }[], what: string, work: (appId: number, country: string) => Promise<void>): Promise<void> {
     progress.total += targets.length;
     for (const { appId, country } of targets) {
       if (!this.#store.acquireLock(LOCK, this.#owner, LOCK_TTL_MS)) throw new Error("Otra comprobación ha tomado el relevo");
       try {
-        const state = await this.#readState(appId, country);
-        if (state && this.#store.hasApp(appId)) this.#store.saveState(appId, country, state);
+        await work(appId, country);
       } catch (error) {
         progress.failed++;
-        console.error(`No se pudo revisar la ficha ${appId} (${country}): ${messageOf(error)}`);
+        console.error(`No se pudo revisar ${what} ${appId} (${country}): ${messageOf(error)}`);
         if (error instanceof RateLimitedError) {
           progress.message = `Comprobación detenida: ${error.message}`;
           return;

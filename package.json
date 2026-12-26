@@ -21,6 +21,9 @@
     "check": "node apps/server/src/daily.ts",
     "schedule:install": "node scripts/schedule.ts install",
     "schedule:remove": "node scripts/schedule.ts remove",
+    "mcp": "node apps/server/src/mcp.ts",
+    "asc:connect": "node scripts/connect.ts",
+    "asc:remove": "node scripts/connect.ts remove",
     "validate": "node scripts/validate-sources.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"

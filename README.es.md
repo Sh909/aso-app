@@ -22,6 +22,10 @@ La interfaz está en español e inglés: sigue el idioma del navegador y se camb
 - **Mejora la ficha:** editor de nombre, subtítulo y keywords por idioma, con límites reales, repeticiones y palabras cubiertas; propone el campo de keywords y recomienda qué hacer con [reglas fijas](docs/recomendaciones.md).
 - **Mide cada cambio:** detecta a diario cambios de nombre, subtítulo, descripción, icono, capturas, precio y versión, tuyos o de competidores, y [compara las posiciones](docs/impacto.md) a los 7, 14 y 28 días.
 - **Compara con competidores:** en qué palabras van por delante de ti.
+- **Lee tus reseñas:** nota por periodo y versión, y lo que se repite en las malas y en las buenas.
+- **Avisa** de caídas mantenidas, entradas y salidas de las diez primeras, reseñas malas y cambios de ficha de competidores. [Cuándo salta cada aviso](docs/avisos.md).
+- **Se conecta con Claude** mediante un servidor MCP.
+- **Envía borradores a App Store Connect**, siempre con tu confirmación y sin mandar nada a revisión.
 - Se actualiza sola cada día y exporta el historial a CSV.
 
 ## Uso
@@ -52,6 +56,28 @@ npm run schedule:remove
 
 Cada ejecución solo consulta lo que aún falte ese día, así que se recupera de un fallo de red o de tener el Mac apagado. El registro queda en `data/daily.log`. En otros sistemas, programa `npm run check`.
 
+### Usarla desde Claude
+
+Desde la carpeta del proyecto:
+
+```bash
+claude mcp add aso-app -- node "$PWD/apps/server/src/mcp.ts"
+```
+
+Claude puede leer posiciones, reseñas y recomendaciones, comprobar una ficha con los límites de Apple, guardar borradores y añadir palabras. Trabaja con la base local: no consulta a Apple ni toca App Store Connect. Lo que lea, incluidas las reseñas, se envía a Anthropic como el resto de la conversación.
+
+### Conectar App Store Connect (opcional)
+
+Crea una clave de equipo con el rol **Gestor de apps** en Usuarios y acceso → Integraciones, y ejecuta:
+
+```bash
+npm run asc:connect -- AuthKey_XXXXXXXXXX.p8 ISSUER_ID   # npm run asc:remove la borra
+```
+
+La clave se guarda en el Llavero de macOS. En otros sistemas, usa las variables `ASC_KEY_ID`, `ASC_ISSUER_ID` y `ASC_KEY_FILE`. Después, en «Mejorar» puedes traer tu ficha publicada, con sus keywords, compararla y enviar los cambios a la versión en preparación.
+
+**Aviso:** el envío sigue la especificación oficial de Apple, pero solo se ha probado con un servidor simulado, no con una cuenta real. Comprueba el resultado en App Store Connect.
+
 ## Cómo leer los datos
 
 - **Fuera de los N**: la app no estaba entre los N resultados devueltos. No significa «puesto N + 1».
@@ -69,7 +95,8 @@ Los datos se guardan en `data/aso.sqlite`. La variable `ASO_DB` permite usar otr
 - La fuente principal es la búsqueda interna de la App Store, que **Apple no documenta** y puede cambiar sin aviso. Revisa las condiciones de Apple antes de darle un uso comercial.
 - Se hacen como máximo 20 consultas por minuto a cada servidor: 100 palabras en 3 países tardan unos 15 minutos.
 - Solo mide iPhone.
-- No publica nada en la App Store: los cambios de ficha los haces tú en App Store Connect.
+- No envía nada a revisión: eso lo haces tú en App Store Connect.
+- Guarda hasta las 200 reseñas más recientes de cada país, y las que lleguen después.
 
 ## Desarrollo
 

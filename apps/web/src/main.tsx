@@ -1,11 +1,13 @@
 import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { type Change, type Lang, addDays, localDay } from "@aso/core";
-import { type App, type ChangeRow, type Keyword, type Progress, type Top, call, countryName, formatDay, message, translated } from "./api.ts";
+import { AlertsView } from "./Alerts.tsx";
+import { type Alert, type App, type ChangeRow, type Keyword, type Progress, type Top, call, countryName, formatDay, message, translated } from "./api.ts";
 import { currentLang, dateLocale, setLang, t } from "./i18n.ts";
 import { ChangesView, fieldName } from "./Changes.tsx";
 import { RankChart } from "./Chart.tsx";
 import { ImproveView } from "./Improve.tsx";
+import { ReviewsView } from "./Reviews.tsx";
 import { GapsView, ResearchView } from "./Research.tsx";
 import "./style.css";
 
@@ -129,7 +131,7 @@ function AddKeywords({ app, storefronts, onAdded }: { app: App; storefronts: str
 }
 
 function AppView({ app, apps, storefronts, progress, startCheck, reloadApps }: { app: App; apps: App[]; storefronts: string[]; progress: Progress; startCheck: (body: object) => Promise<void>; reloadApps: () => Promise<void> }) {
-  const [tab, setTab] = useState<"track" | "research" | "improve" | "changes" | "gaps">("track");
+  const [tab, setTab] = useState<"track" | "research" | "improve" | "changes" | "reviews" | "gaps">("track");
   const [rows, setRows] = useState<Keyword[] | null>(null);
   const [changes, setChanges] = useState<ChangeRow[]>([]);
   const [error, setError] = useState("");
@@ -169,16 +171,18 @@ function AppView({ app, apps, storefronts, progress, startCheck, reloadApps }: {
       <header className="title">
         {app.icon && <img src={app.icon} alt="" width={48} height={48} />}
         <div><h1>{app.name}</h1><p className="muted">{app.seller}{app.rating !== null && ` · ★ ${app.rating.toFixed(1)} (${app.ratingCount?.toLocaleString(dateLocale())}) ${t("en", "in")} ${countryName(app.country)}`}</p></div>
+        <label title={t("De los competidores solo se avisa cuando cambian la ficha", "For competitors, you are only alerted when their listing changes")}><input type="checkbox" checked={!app.own} onChange={(event) => { const own = !event.target.checked; void act(() => call(`/apps/${app.id}`, "PATCH", { own })); }} /> {t("Es de un competidor", "Competitor's app")}</label>
         <button disabled={progress.running || !rows?.length} onClick={() => act(() => startCheck({ appId: app.id, force: true }))}>{t("Comprobar ahora", "Check now")}</button>
         <a className="button" href={`/api/apps/${app.id}/export.csv?lang=${currentLang()}`}>{t("Exportar CSV", "Export CSV")}</a>
         <button className="danger" onClick={() => confirm(t(`¿Quitar ${app.name} de la lista? El historial de búsquedas se conserva.`, `Remove ${app.name} from the list? Its search history is kept.`)) && act(() => call(`/apps/${app.id}`, "DELETE"))}>{t("Quitar", "Remove")}</button>
       </header>
       <div className="tabs" role="group" aria-label={t("Secciones", "Sections")}>
-        {([["track", t("Seguimiento", "Tracking")], ["research", t("Investigar", "Research")], ["improve", t("Mejorar", "Improve")], ["changes", t("Cambios", "Changes")], ["gaps", t("Competidores", "Competitors")]] as const).map(([key, label]) => <button key={key} aria-pressed={tab === key} onClick={() => setTab(key)}>{label}</button>)}
+        {([["track", t("Seguimiento", "Tracking")], ["research", t("Investigar", "Research")], ["improve", t("Mejorar", "Improve")], ["changes", t("Cambios", "Changes")], ["reviews", t("Reseñas", "Reviews")], ["gaps", t("Competidores", "Competitors")]] as const).map(([key, label]) => <button key={key} aria-pressed={tab === key} onClick={() => setTab(key)}>{label}</button>)}
       </div>
       {tab === "research" && <ResearchView app={app} storefronts={storefronts} reloadApps={reloadApps} />}
       {tab === "improve" && <ImproveView app={app} />}
       {tab === "changes" && <ChangesView changes={changes} />}
+      {tab === "reviews" && <ReviewsView app={app} done={progress.done} />}
       {tab === "gaps" && <GapsView app={app} apps={apps} reloadApps={reloadApps} />}
       {tab === "track" && <>
       <AddKeywords app={app} storefronts={storefronts} onAdded={async () => { await startCheck({}).catch(() => undefined); await Promise.all([load(), reloadApps()]); }} />
@@ -230,6 +234,8 @@ function Root() {
   const [storefronts, setStorefronts] = useState<string[]>([]);
   const [current, setCurrent] = useState<number | null>(null);
   const [progress, setProgress] = useState(IDLE);
+  const [alerts, setAlerts] = useState<Alert[]>([]);
+  const [showAlerts, setShowAlerts] = useState(false);
   const [reference, setReference] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -238,6 +244,8 @@ function Root() {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const loadApps = useCallback(async () => setApps(await call<App[]>("/apps")), []);
+  const loadAlerts = useCallback(async () => setAlerts(await call<Alert[]>("/alerts")), []);
+  useEffect(() => void loadAlerts().catch(() => undefined), [loadAlerts, progress.running]);
   const poll = useCallback(async () => {
     clearTimeout(timer.current);
     try {
@@ -271,20 +279,24 @@ function Root() {
       setReference("");
       await loadApps();
       setCurrent(added.id);
+      setShowAlerts(false);
     } catch (reason) {
       setError(message(reason));
     } finally {
       setBusy(false);
     }
   };
+  const unread = alerts.filter((alert) => !alert.read).length;
+  const open = (id: number) => { setCurrent(id); setShowAlerts(false); };
   const app = apps?.find((item) => item.id === current) ?? apps?.[0];
   const sortedStorefronts = storefronts.toSorted((a, b) => countryName(a).localeCompare(countryName(b), lang));
   return (
     <div className="layout">
       <nav>
         <p className="brand">ASO App</p>
+        {!!apps?.length && <ul><li><button aria-current={showAlerts} onClick={() => setShowAlerts(true)}><span>{t("Avisos", "Alerts")}</span>{unread > 0 && <small className="badge" aria-label={t(`${unread} sin leer`, `${unread} unread`)}>{unread}</small>}</button></li></ul>}
         <ul>{apps?.map((item) => (
-          <li key={item.id}><button aria-current={item.id === app?.id} onClick={() => setCurrent(item.id)}>
+          <li key={item.id}><button aria-current={!showAlerts && item.id === app?.id} onClick={() => open(item.id)}>
             {item.icon && <img src={item.icon} alt="" width={28} height={28} />}<span>{item.name}</span><small>{item.keywordCount}</small>
           </button></li>
         ))}</ul>
@@ -303,7 +315,8 @@ function Root() {
         <label className="language">{t("Idioma", "Language")} <select value={lang} onChange={(event) => { const next = event.target.value as Lang; setLang(next); setLangState(next); }}><option value="en">English</option><option value="es">Español</option></select></label>
       </nav>
       <main>
-        {app && <AppView key={app.id} app={app} apps={apps ?? []} storefronts={sortedStorefronts} progress={progress} startCheck={startCheck} reloadApps={loadApps} />}
+        {showAlerts && <AlertsView alerts={alerts} reload={loadAlerts} onOpen={open} />}
+        {app && !showAlerts && <AppView key={app.id} app={app} apps={apps ?? []} storefronts={sortedStorefronts} progress={progress} startCheck={startCheck} reloadApps={loadApps} />}
         {apps?.length === 0 && <div className="welcome"><h1>{t("Empieza por añadir una app", "Start by adding an app")}</h1><p>{t("Pega a la izquierda su enlace de la App Store. Puede ser tuya o de un competidor.", "Paste its App Store link on the left. It can be yours or a competitor's.")}</p></div>}
       </main>
     </div>

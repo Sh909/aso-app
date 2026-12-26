@@ -7,7 +7,8 @@ const SPANISH = /[áéíóúñ¿¡«»]|\b(el|la|los|las|de|que|en|por|una|puest
 const root = join(import.meta.dirname, "../../..");
 
 test("todos los mensajes del servidor tienen traducción", () => {
-  const files = ["packages/apple/src", "apps/server/src"].flatMap((dir) => readdirSync(join(root, dir)).filter((name) => name.endsWith(".ts")).map((name) => join(root, dir, name)));
+  // Los errores de tools.ts los lee el asistente, no la persona: van en inglés.
+  const files = ["packages/apple/src", "apps/server/src"].flatMap((dir) => readdirSync(join(root, dir)).filter((name) => name.endsWith(".ts") && name !== "tools.ts").map((name) => join(root, dir, name)));
   const pattern = /(?:fail\(\d+, |new Error\(|super\(|error: |message: |progress\.message = )(?:"([^"]+)"|`((?:[^`$]|\$\{[^}]*\})+)`)/g;
   const messages = files.flatMap((file) => [...readFileSync(file, "utf8").matchAll(pattern)].map((match) => match[1] ?? match[2]!.replace(/\$\{[^}]*\}/g, "XX")));
   expect(messages.length).toBeGreaterThan(40);

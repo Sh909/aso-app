@@ -43,6 +43,17 @@ const place = (check: DayCheck): number => check.position ?? ABSENT;
 const median = (values: number[]): number => values.toSorted((a, b) => a - b)[Math.floor(values.length / 2)]!;
 const between = (history: readonly DayCheck[], from: string, to: string) => history.filter((check) => check.day >= from && check.day <= to);
 
+/** Tres mediciones recientes, todas peores que lo habitual de la semana anterior: no es ruido de un día. */
+export function sustainedDrop(history: readonly DayCheck[], today: string): { from: number; to: number | null } | null {
+  const recent = between(history, addDays(today, -4), today).slice(-3);
+  const before = between(history, addDays(today, -14), addDays(today, -5));
+  if (recent.length < 3 || before.length < 3) return null;
+  const usual = median(before.map(place));
+  const now = median(recent.map(place));
+  if (usual > 50 || now - usual < Math.max(5, usual * 0.3) || !recent.every((check) => place(check) > usual)) return null;
+  return { from: usual, to: now >= ABSENT ? null : now };
+}
+
 /** Reglas fijas: con los mismos datos, siempre las mismas recomendaciones. */
 export function recommend(facts: Facts, lang: Lang = "es"): Recommendation[] {
   const t = say(lang);
@@ -66,16 +77,13 @@ export function recommend(facts: Facts, lang: Lang = "es"): Recommendation[] {
       }
     }
 
-    // Tres mediciones recientes, todas peores que lo habitual de la semana anterior: no es ruido de un día.
-    const recent = between(history, recentFrom, today).slice(-3);
-    const before = between(history, addDays(today, -14), addDays(today, -5));
-    if (recent.length === 3 && before.length >= 3) {
-      const usual = median(before.map(place));
-      const now = median(recent.map(place));
-      const fall = now - usual;
-      if (usual <= 50 && fall >= Math.max(5, usual * 0.3) && recent.every((check) => place(check) > usual)) {
-        result.push({ key: `drop:${id}:${before[0]!.day.slice(0, 7)}`, rule: "drop", impact: Math.min(100, 50 + fall), locale, title: t(`Has caído en «${term}»`, `You dropped for “${term}”`), detail: t(`De ${placeText(usual)} a ${placeText(now)} (${country.toUpperCase()}), mantenido en las tres últimas mediciones. Revisa si cambiaste la ficha o si ha entrado un competidor.`, `From ${placeText(usual)} to ${placeText(now)} (${country.toUpperCase()}), sustained over the last three checks. See whether you changed your listing or a new competitor appeared.`) });
-      }
+    const drop = sustainedDrop(history, today);
+    if (drop) {
+      const before = between(history, addDays(today, -14), addDays(today, -5));
+      const now = drop.to ?? ABSENT;
+      const fall = now - drop.from;
+      const usual = drop.from;
+      result.push({ key: `drop:${id}:${before[0]!.day.slice(0, 7)}`, rule: "drop", impact: Math.min(100, 50 + fall), locale, title: t(`Has caído en «${term}»`, `You dropped for “${term}”`), detail: t(`De ${placeText(usual)} a ${placeText(now)} (${country.toUpperCase()}), mantenido en las tres últimas mediciones. Revisa si cambiaste la ficha o si ha entrado un competidor.`, `From ${placeText(usual)} to ${placeText(now)} (${country.toUpperCase()}), sustained over the last three checks. See whether you changed your listing or a new competitor appeared.`) });
     }
 
     for (const rival of facts.rivals) {

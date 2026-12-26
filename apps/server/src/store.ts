@@ -1,9 +1,10 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { AppInfo, SearchResult, Source, StoreState } from "@aso/apple";
-import { type Change, type DayCheck, type Factor, type FieldChange, type Impact, type Lang, type Listing, type ListingChange, type LiveListing, type Recommendation, addDays, changeSince, localDay, localeOf, measureImpact, opportunity, recommend } from "@aso/core";
+import type { AppInfo, PublicReview, SearchResult, Source, StoreState } from "@aso/apple";
+import { type AlertData, type Change, type DayCheck, type Factor, type FieldChange, type Impact, type Lang, type Listing, type ListingChange, type LiveListing, type NewAlert, type Recommendation, type Review, LOW, addDays, changeSince, localDay, localeOf, measureImpact, opportunity, rankingAlerts, recommend } from "@aso/core";
 
 export interface Keyword { id: number; term: string; country: string }
-export interface AppRow extends AppInfo { country: string; keywordCount: number }
+export interface AppRow extends AppInfo { country: string; keywordCount: number; own: boolean }
+export interface Alert { id: number; appId: number | null; app: string | null; day: string; read: boolean; data: AlertData }
 export interface KeywordRow extends Keyword {
   /** Última comprobación válida, o null si nunca la hubo. */
   latest: (DayCheck & { source: Source; checkedAt: string }) | null;
@@ -74,11 +75,16 @@ export class Store {
   }
 
   apps(): AppRow[] {
-    return this.db.prepare(`
-      SELECT apps.id, apps.country, name, seller, icon, rating, rating_count AS ratingCount,
+    const rows = this.db.prepare(`
+      SELECT apps.id, apps.country, own, name, seller, icon, rating, rating_count AS ratingCount,
         (SELECT count(*) FROM tracked WHERE app_id = apps.id) AS keywordCount
       FROM apps JOIN app_info ON app_info.id = apps.id AND app_info.country = apps.country
-      ORDER BY apps.added_at`).all() as unknown as AppRow[];
+      ORDER BY apps.added_at`).all() as unknown as (Omit<AppRow, "own"> & { own: number })[];
+    return rows.map((row) => ({ ...row, own: row.own === 1 }));
+  }
+
+  setOwn(id: number, own: boolean): void {
+    this.db.prepare("UPDATE apps SET own = ? WHERE id = ?").run(own ? 1 : 0, id);
   }
 
   hasApp(id: number): boolean {
@@ -318,12 +324,21 @@ export class Store {
 
   /** Fichas por revisar hoy: cada app en su país y en los de las palabras que sigue. */
   pendingStates(): { appId: number; country: string }[] {
+    return this.#unseen("store_states", "last_day");
+  }
+
+  /** Reseñas por consultar hoy, en los mismos países. */
+  pendingReviews(): { appId: number; country: string }[] {
+    return this.#unseen("review_checks", "day");
+  }
+
+  #unseen(table: "store_states" | "review_checks", column: "last_day" | "day"): { appId: number; country: string }[] {
     return this.db.prepare(`
       SELECT target.app_id AS appId, target.country FROM (
         SELECT id AS app_id, country FROM apps
         UNION SELECT app_id, keywords.country FROM tracked JOIN keywords ON keywords.id = keyword_id) AS target
       WHERE NOT EXISTS (
-        SELECT 1 FROM store_states AS seen WHERE seen.app_id = target.app_id AND seen.country = target.country AND last_day = ?)
+        SELECT 1 FROM ${table} AS seen WHERE seen.app_id = target.app_id AND seen.country = target.country AND ${column} = ?)
       ORDER BY target.app_id, target.country`).all(localDay(this.now())) as unknown as { appId: number; country: string }[];
   }
 
@@ -384,6 +399,83 @@ export class Store {
       // Otros cambios cercanos en el mismo país impiden atribuir el efecto a uno solo.
       others: found.filter((other) => other !== change && other.country === change.country && other.day >= addDays(change.day, -7) && other.day <= addDays(change.day, 28)).map((other) => other.day),
     })).sort((a, b) => b.day.localeCompare(a.day) || a.country.localeCompare(b.country));
+  }
+
+  hasReview(appId: number, id: string): boolean {
+    return this.db.prepare("SELECT 1 FROM reviews WHERE app_id = ? AND id = ?").get(appId, id) !== undefined;
+  }
+
+  /** Guarda las reseñas y avisa de las malas que sean nuevas, salvo en la primera consulta: ahí todas lo son. */
+  saveReviews(appId: number, country: string, reviews: readonly PublicReview[]): void {
+    const today = localDay(this.now());
+    const known = (this.db.prepare("SELECT count(*) AS total FROM reviews WHERE app_id = ? AND country = ?").get(appId, country) as { total: number }).total;
+    // Apple a veces responde con una lista vacía: no se da por buena si ya había reseñas.
+    if (reviews.length === 0 && known > 0) throw new Error("Apple devolvió una lista de reseñas vacía");
+    const checked = this.db.prepare("SELECT 1 FROM review_checks WHERE app_id = ? AND country = ?").get(appId, country) !== undefined;
+    const rows = reviews.map((review) => ({ ...review, day: localDay(new Date(review.writtenAt)) }));
+    const bad = checked ? rows.filter((row) => row.rating <= LOW && row.day >= addDays(today, -7) && !this.hasReview(appId, row.id)) : [];
+    const insert = this.db.prepare(`
+      INSERT INTO reviews (app_id, id, country, rating, title, body, version, day) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (app_id, id) DO UPDATE SET rating = excluded.rating, title = excluded.title, body = excluded.body, version = excluded.version, day = excluded.day`);
+    this.#transaction(() => {
+      for (const row of rows) insert.run(appId, row.id, country, row.rating, row.title, row.body, row.version, row.day);
+      this.db.prepare("INSERT INTO review_checks (app_id, country, day) VALUES (?, ?, ?) ON CONFLICT DO UPDATE SET day = excluded.day").run(appId, country, today);
+    });
+    const own = this.apps().find((app) => app.id === appId)?.own;
+    if (own && bad.length > 0) this.#addAlert(appId, { key: `reviews:${country}:${today}`, data: { kind: "reviews", country, count: bad.length, lowest: Math.min(...bad.map((row) => row.rating)) } });
+  }
+
+  reviews(appId: number): Review[] {
+    return this.db.prepare("SELECT id, country, rating, title, body, version, day FROM reviews WHERE app_id = ? ORDER BY day DESC, id DESC").all(appId) as unknown as Review[];
+  }
+
+  /** No repite un aviso sobre el mismo asunto en dos semanas. */
+  #addAlert(appId: number | null, { key, data }: NewAlert): void {
+    const today = localDay(this.now());
+    this.db.prepare(`
+      INSERT INTO alerts (app_id, key, day, data) SELECT :app, :key, :today, :data
+      WHERE NOT EXISTS (SELECT 1 FROM alerts WHERE app_id IS :app AND key = :key AND day >= :since)`)
+      .run({ app: appId, key, today, data: JSON.stringify(data), since: addDays(today, -14) });
+  }
+
+  /** Busca novedades en lo comprobado hoy: posiciones de las apps propias y fichas de las ajenas. */
+  raiseAlerts(): void {
+    const today = localDay(this.now());
+    for (const app of this.apps()) {
+      if (app.own) {
+        for (const alert of rankingAlerts(this.keywordRows(app.id, 20), today)) this.#addAlert(app.id, alert);
+        continue;
+      }
+      for (const change of this.changes(app.id)) {
+        const fields = change.fields.map((field) => field.field);
+        // Publicar una versión sin tocar la ficha es rutina.
+        if (change.day === today && fields.some((field) => field !== "version")) this.#addAlert(app.id, { key: `listing:${change.country}:${today}`, data: { kind: "listing", country: change.country, fields } });
+      }
+    }
+  }
+
+  /** Un corte puntual se arregla solo: avisa si tampoco hubo ningún dato válido ayer. */
+  raiseFailure(failed: number): void {
+    if (this.db.prepare("SELECT 1 FROM searches WHERE status = 'ok' AND day >= ?").get(addDays(localDay(this.now()), -1))) return;
+    this.#addAlert(null, { key: `failing:${localDay(this.now())}`, data: { kind: "failing", failed } });
+  }
+
+  lastAlertId(): number {
+    return (this.db.prepare("SELECT coalesce(max(id), 0) AS id FROM alerts").get() as { id: number }).id;
+  }
+
+  /** Avisos de los últimos 60 días, los más recientes primero. */
+  alerts(afterId = 0): Alert[] {
+    const rows = this.db.prepare(`
+      SELECT alerts.id, alerts.app_id AS appId, app_info.name AS app, day, read, data FROM alerts
+      LEFT JOIN apps ON apps.id = alerts.app_id LEFT JOIN app_info ON app_info.id = apps.id AND app_info.country = apps.country
+      WHERE alerts.id > ? AND day >= ? ORDER BY alerts.id DESC`).all(afterId, addDays(localDay(this.now()), -60)) as unknown as (Omit<Alert, "read" | "data"> & { read: number; data: string })[];
+    return rows.map((row) => ({ ...row, read: row.read === 1, data: JSON.parse(row.data) as AlertData }));
+  }
+
+  /** Marca como leídos los avisos hasta `lastId`: los que hayan llegado después siguen pendientes. */
+  readAlerts(lastId: number): void {
+    this.db.prepare("UPDATE alerts SET read = 1 WHERE id <= ?").run(lastId);
   }
 
   dismiss(appId: number, key: string): void {

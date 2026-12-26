@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { type Coverage, type Field, LIMITS, LOCALES, type Listing, type Recommendation, type Text, buildBrief, coverageOf, lintListing, localeOf, sizeOf, suggestKeywords } from "@aso/core";
 import { type App, type Keyword, type Listings, type ResearchProgress, call, countryName, formatDay, localeName, message, translated } from "./api.ts";
+import { ConnectPanel } from "./Connect.tsx";
 import { currentLang, t } from "./i18n.ts";
 
 const EMPTY: Listing = { title: "", subtitle: "", keywords: null };
@@ -138,6 +139,7 @@ export function ImproveView({ app }: { app: App }) {
           )}
         </section>
       </div>
+      {app.own && <ConnectPanel key={locale} app={app} locale={locale} listing={listing} blocked={empty || issues.some((issue) => issue.level === "error" && issue.code !== "brand")} onUse={(texts) => edit(texts)} />}
     </>
   );
 }

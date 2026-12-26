@@ -112,6 +112,37 @@ const MIGRATIONS = [
   );
   CREATE INDEX store_states_by_app ON store_states (app_id, country, id);
   `,
+  `
+  -- 0 si es de un competidor: de esas solo se avisa cuando cambian la ficha.
+  ALTER TABLE apps ADD COLUMN own INTEGER NOT NULL DEFAULT 1;
+  CREATE TABLE reviews (
+    app_id INTEGER NOT NULL REFERENCES apps(id) ON DELETE CASCADE,
+    id TEXT NOT NULL,
+    country TEXT NOT NULL,
+    rating INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    version TEXT NOT NULL,
+    day TEXT NOT NULL,
+    PRIMARY KEY (app_id, id)
+  );
+  -- Último día en que se consultaron, aunque no hubiera ninguna.
+  CREATE TABLE review_checks (
+    app_id INTEGER NOT NULL REFERENCES apps(id) ON DELETE CASCADE,
+    country TEXT NOT NULL,
+    day TEXT NOT NULL,
+    PRIMARY KEY (app_id, country)
+  );
+  -- app_id es nulo en los avisos que no son de una app, como que fallen todas las consultas.
+  CREATE TABLE alerts (
+    id INTEGER PRIMARY KEY,
+    app_id INTEGER REFERENCES apps(id) ON DELETE CASCADE,
+    key TEXT NOT NULL,
+    day TEXT NOT NULL,
+    data TEXT NOT NULL,
+    read INTEGER NOT NULL DEFAULT 0
+  );
+  `,
 ];
 
 export function openDb(path: string = DEFAULT_DB): DatabaseSync {
