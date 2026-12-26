@@ -2,7 +2,7 @@
   "name": "aso-app",
   "version": "0.1.0",
   "private": true,
-  "description": "Herramienta local de ASO para la App Store",
+  "description": "Local App Store Optimization (ASO) tool: keyword rank tracking, keyword research, listing editor and change impact",
   "license": "MIT",
   "type": "module",
   "engines": {
@@ -14,6 +14,7 @@
   ],
   "scripts": {
     "start": "npm run build && node apps/server/src/index.ts",
+    "demo": "npm run build && node scripts/demo.ts",
     "dev": "node --watch apps/server/src/index.ts",
     "dev:web": "npm run dev -w @aso/web",
     "build": "npm run build -w @aso/web",

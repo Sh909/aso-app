@@ -1,0 +1,22 @@
+name: Bug report / Informe de error
+description: Something doesn't work or a number looks wrong / Algo falla o un dato parece incorrecto
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect? / ¿Qué pasó y qué esperabas?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / Pasos para reproducirlo
+      description: For a wrong rank, include the keyword, country and date. / Si es un puesto incorrecto, indica palabra, país y fecha.
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System and Node.js version / Sistema y versión de Node.js
+      placeholder: macOS 27, Node 26

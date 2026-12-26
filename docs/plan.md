@@ -4,7 +4,7 @@ Fecha: 26-12-2026. Estado: fases 1 a 4 construidas, salvo las métricas de App S
 
 ## 1. Qué vamos a construir
 
-Una aplicación local (se ejecuta en tu Mac y se abre en el navegador) que cierra este ciclo:
+Una aplicación local (se ejecuta en el propio ordenador y se abre en el navegador) que cierra este ciclo:
 
 1. **Rastrear**: posición diaria de tus apps por palabra clave y país.
 2. **Ver**: historial, competidores, valoraciones y reseñas.
@@ -15,9 +15,9 @@ Casi todos los proyectos analizados hacen bien el punto 1. El valor diferencial 
 
 ## 2. Qué hay en GitHub
 
-Revisé los resultados de 8 búsquedas y cloné 14 proyectos. En los marcados con ● leí partes del código; en el resto, README, licencia y servicios de Apple que usan.
+Se revisaron los resultados de 8 búsquedas y se clonaron 14 proyectos. En los marcados con ● se leyeron partes del código; en el resto, README, licencia y servicios de Apple que usan. Las estrellas son de la fecha del plan.
 
-| Proyecto | ★ | Licencia | Tecnología | Lo que aprovechamos |
+| Proyecto | ★ | Licencia | Tecnología | Qué aporta como referencia |
 |---|---|---|---|---|
 | [aso-tracker](https://github.com/dsm5e/aso-tracker) ● | 152 | MIT | TypeScript | Límite de peticiones adaptativo; refresco nocturno que prioriza lo importante |
 | [ranklark](https://github.com/hmqiwtCode/ranklark) ● | 2 | MIT | TypeScript | Fórmulas simples y explicadas; subtítulo de cualquier app; visibilidad y oportunidad |
@@ -33,13 +33,13 @@ Revisé los resultados de 8 búsquedas y cloné 14 proyectos. En los marcados co
 | [app-agent](https://github.com/ngo275/app-agent) | 188 | AGPL 3.0 | TypeScript | *Solo ideas*: publicación en App Store Connect |
 | [appdoctor](https://github.com/appdoctor-dev/appdoctor) | 2 | AGPL 3.0 | Rust | *Solo ideas* |
 
-**Licencias.** De los MIT y Apache podemos reutilizar código conservando su aviso. De los AGPL y Commons Clause no copiaremos código: te obligaría a publicar el tuyo o te impediría venderlo.
+**Licencias.** De los MIT y Apache se puede reutilizar código conservando su aviso. De los AGPL y Commons Clause no se copia código, porque sus condiciones no son compatibles con publicar este proyecto como MIT.
 
-**¿Por qué no usar uno ya hecho?** Si solo quieres seguir posiciones, OpenASO o aso-tracker ya sirven. Construir la tuya compensa si quieres el ciclo completo a tu medida o convertirla en producto.
+**¿Por qué no usar uno ya hecho?** Para seguir solo posiciones, OpenASO o aso-tracker ya sirven. Este proyecto busca el ciclo completo: investigar, cambiar la ficha y medir el resultado.
 
 ## 3. De dónde salen los datos
 
-Probé los cinco servicios públicos el 26-12-2026 y todos respondieron sin clave.
+Los cinco servicios públicos se probaron el 26-12-2026 y todos respondieron sin clave.
 
 | Dato | Fuente | Clave | Notas |
 |---|---|---|---|
@@ -54,11 +54,11 @@ Probé los cinco servicios públicos el 26-12-2026 y todos respondieron sin clav
 
 ### Lo que limita el diseño
 
-- **Las fuentes no dan el mismo orden.** En 90 búsquedas (España, EE. UU. y México), el top 10 de `MZStore` fue idéntico al de la web en 87; el de la iTunes Search API, en 21, todas en España. Detalle en [docs/validacion-fuentes.md](docs/validacion-fuentes.md). Cada posición guarda su fuente y nunca se mezclan en una misma gráfica.
+- **Las fuentes no dan el mismo orden.** En 90 búsquedas (España, EE. UU. y México), el top 10 de `MZStore` fue idéntico al de la web en 87; el de la iTunes Search API, en 21, todas en España. Detalle en [validacion-fuentes.md](validacion-fuentes.md). Cada posición guarda su fuente y nunca se mezclan en una misma gráfica.
 - **Velocidad.** Apple documenta unas 20 llamadas por minuto para su Search API. Con ese ritmo, 100 palabras en 3 países son 300 consultas, unos 15 minutos al día.
 - **La popularidad oficial es parcial.** Apple publica los términos más buscados de cada categoría y país; según el código de respectaso, unos 500 por categoría. Para el resto mostraremos una estimación marcada como tal.
-- **API de Apple Ads.** Usaremos la nueva Platform API. [Mobile Action](https://www.mobileaction.co/glossary/what-is-the-apple-ads-platform-api/) afirma que la anterior se apaga el 26-01-2027; no lo he confirmado con Apple. Evitamos también el método de varios proyectos de reutilizar las cookies de tu sesión de Apple Ads: caducan y ponen en riesgo tu cuenta.
-- **Servicios no documentados.** Pueden cambiar sin aviso. Cada fuente irá en un módulo intercambiable. Si algún día vendes la app, hay que revisar antes las condiciones de Apple.
+- **API de Apple Ads.** Usaremos la nueva Platform API. [Mobile Action](https://www.mobileaction.co/glossary/what-is-the-apple-ads-platform-api/) afirma que la anterior se apaga el 26-01-2027; no está confirmado con Apple. Evitamos también el método de varios proyectos de reutilizar las cookies de tu sesión de Apple Ads: caducan y ponen en riesgo tu cuenta.
+- **Servicios no documentados.** Pueden cambiar sin aviso. Cada fuente irá en un módulo intercambiable. Antes de cualquier uso comercial hay que revisar las condiciones de Apple.
 
 ## 4. Tecnología
 
@@ -66,14 +66,14 @@ Probé los cinco servicios públicos el 26-12-2026 y todos respondieron sin clav
 
 | Pieza | Elección | Motivo |
 |---|---|---|
-| Servidor | Node + Hono | Ya tienes Node 26; ligero |
+| Servidor | Node + Hono | Ligero y sin compilar el servidor |
 | Base de datos | SQLite (`node:sqlite`) | Un archivo; sin instalar nada |
 | Interfaz | React + Vite | Adecuado para tablas y gráficas |
 | Tarea diaria | `launchd` de macOS | Funciona sin tener la app abierta |
 | IA (opcional) | Claude mediante servidor MCP | Lo usas desde Claude Code; la app funciona sin IA |
 | Pruebas | Vitest con respuestas de Apple grabadas | No dependen de la red |
 
-Descarto Swift nativo para empezar: en este Mac están activas las Command Line Tools, no Xcode completo, y los proyectos MIT más aprovechables están en TypeScript y JavaScript. Más adelante se puede empaquetar como app de Mac.
+Se descarta Swift nativo para empezar: obligaría a tener Xcode completo, y los proyectos MIT más aprovechables están en TypeScript y JavaScript. Más adelante se puede empaquetar como app de Mac.
 
 ```
 apps/server      API, tarea diaria, servidor MCP
@@ -123,7 +123,7 @@ Las reglas son fijas y comprobables. La IA redacta propuestas y explica, pero no
 Cada fase termina con algo utilizable.
 
 ### Fase 0. Validar los datos (falta el contraste con un iPhone)
-Comparar las fuentes con 30 palabras en 3 países y contrastar una muestra con tu iPhone.
+Comparar las fuentes con 30 palabras en 3 países y contrastar una muestra con un iPhone.
 **Hecho cuando:** sabemos qué fuente refleja mejor la App Store real en España.
 
 ### Fase 1. Rastrear (construida; falta la prueba de 7 días)
@@ -160,5 +160,4 @@ Enviar borradores a App Store Connect con tu confirmación y sin mandar a revisi
 ## 8. Decisiones
 
 - **Tomada:** uso personal, código abierto con licencia MIT. No se copia código de los proyectos AGPL ni Commons Clause.
-- **Pendiente:** qué apps propias y países seguir.
-- **Pendiente:** si hay cuenta de Apple Ads, necesaria para la popularidad oficial en la fase 2, y de Apple Developer, para la fase 4.
+- **Pendiente:** conexión con Apple Ads, para la popularidad oficial, y con App Store Connect, para las métricas de la fase 4.

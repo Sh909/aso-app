@@ -104,7 +104,7 @@ export function ImproveView({ app }: { app: App }) {
         <label>Idioma <select value={locale} onChange={(event) => { setLocale(event.target.value); setNotice(""); setError(""); }}>{locales.map((code) => <option key={code} value={code}>{listings?.[code] ? "● " : ""}{localeName(code)}</option>)}</select></label>
         <span className="muted small">{edits[locale] ? "Cambios sin guardar" : saved?.draft ? "Borrador guardado" : saved?.live ? `Publicada, registrada el ${formatDay(saved.live.since)}` : "Sin ficha guardada"}</span>
       </div>
-      <div className="columns">
+      <div className="columns even">
         <section className="card fields" aria-label="Editor de la ficha">
           {(["title", "subtitle"] as const).map((field) => <label key={field}>{LABELS[field]} {counter(field)}<input value={listing[field]} onChange={(event) => edit({ [field]: event.target.value })} /></label>)}
           <label>{LABELS.keywords} {counter("keywords")}<textarea rows={3} value={listing.keywords ?? ""} placeholder="separadas,por,comas,sin,espacios" onChange={(event) => edit({ keywords: event.target.value.replace(/\n/g, "") || null })} /></label>
