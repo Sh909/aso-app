@@ -1,4 +1,4 @@
-import type { Change, DayCheck, Factor, Listing, LiveListing } from "@aso/core";
+import type { Change, DayCheck, Factor, Impact, Listing, ListingChange, LiveListing } from "@aso/core";
 
 export interface App { id: number; name: string; seller: string | null; icon: string | null; country: string; rating: number | null; ratingCount: number | null; keywordCount: number }
 export interface Keyword {
@@ -16,6 +16,7 @@ export interface ResearchProgress extends Progress { researchId: number | null }
 export interface ResearchRow { id: number; term: string; country: string; origin: "seed" | "hint" | "title"; error: string | null; evaluation: Evaluation | null; opportunity: number | null; position: number | null; tracked: boolean }
 export interface GapRow { id: number; term: string; country: string; mine: number | null; theirs: number; tracked: boolean; evaluation: Evaluation | null; opportunity: number | null }
 
+export interface ChangeRow extends ListingChange { impact: Impact[]; others: string[] }
 export type Listings = Record<string, { draft: Listing | null; live: LiveListing | null }>;
 
 const languages = new Intl.DisplayNames("es", { type: "language" });

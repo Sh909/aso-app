@@ -100,6 +100,18 @@ const MIGRATIONS = [
     PRIMARY KEY (app_id, key)
   );
   `,
+  `
+  -- Una fila por cada versión distinta de la ficha pública: vista por primera vez en day y por última en last_day.
+  CREATE TABLE store_states (
+    id INTEGER PRIMARY KEY,
+    app_id INTEGER NOT NULL REFERENCES apps(id) ON DELETE CASCADE,
+    country TEXT NOT NULL,
+    day TEXT NOT NULL,
+    last_day TEXT NOT NULL,
+    state TEXT NOT NULL
+  );
+  CREATE INDEX store_states_by_app ON store_states (app_id, country, id);
+  `,
 ];
 
 export function openDb(path: string = DEFAULT_DB): DatabaseSync {

@@ -1,7 +1,8 @@
 import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { type Change, addDays, localDay } from "@aso/core";
-import { type App, type Keyword, type Progress, type Top, call, countryName, formatDay, message } from "./api.ts";
+import { type App, type ChangeRow, type Keyword, type Progress, type Top, call, countryName, formatDay, message } from "./api.ts";
+import { ChangesView, FIELD_NAMES } from "./Changes.tsx";
 import { RankChart } from "./Chart.tsx";
 import { ImproveView } from "./Improve.tsx";
 import { GapsView, ResearchView } from "./Research.tsx";
@@ -43,7 +44,7 @@ const SORTS: Record<string, (a: Keyword, b: Keyword) => number> = {
   change7: (a, b) => (gain(b.change7) ?? -1000) - (gain(a.change7) ?? -1000),
 };
 
-function Detail({ row, appId, days, onRemove }: { row: Keyword; appId: number; days: number; onRemove: () => void }) {
+function Detail({ row, appId, days, changes, onRemove }: { row: Keyword; appId: number; days: number; changes: ChangeRow[]; onRemove: () => void }) {
   const [top, setTop] = useState<Top | null>(null);
   const [error, setError] = useState("");
   const checkedAt = row.latest?.checkedAt;
@@ -62,7 +63,7 @@ function Detail({ row, appId, days, onRemove }: { row: Keyword; appId: number; d
         <button className="danger" onClick={onRemove}>Dejar de seguir</button>
       </header>
       <h3>Posición por día</h3>
-      <RankChart history={history} />
+      <RankChart history={history} marks={changes.filter((change) => change.country === row.country).map((change) => ({ day: change.day, text: change.fields.map((field) => FIELD_NAMES[field.field]).join(", ") }))} />
       {history.length > 0 && (
         <details>
           <summary>Ver como tabla</summary>
@@ -127,8 +128,9 @@ function AddKeywords({ app, storefronts, onAdded }: { app: App; storefronts: str
 }
 
 function AppView({ app, apps, storefronts, progress, startCheck, reloadApps }: { app: App; apps: App[]; storefronts: string[]; progress: Progress; startCheck: (body: object) => Promise<void>; reloadApps: () => Promise<void> }) {
-  const [tab, setTab] = useState<"track" | "research" | "improve" | "gaps">("track");
+  const [tab, setTab] = useState<"track" | "research" | "improve" | "changes" | "gaps">("track");
   const [rows, setRows] = useState<Keyword[] | null>(null);
+  const [changes, setChanges] = useState<ChangeRow[]>([]);
   const [error, setError] = useState("");
   const [country, setCountry] = useState("");
   const [days, setDays] = useState(30);
@@ -136,7 +138,9 @@ function AppView({ app, apps, storefronts, progress, startCheck, reloadApps }: {
   const [selected, setSelected] = useState<number | null>(null);
   const load = useCallback(async () => {
     try {
-      setRows(await call<Keyword[]>(`/apps/${app.id}/keywords`));
+      const [nextRows, nextChanges] = await Promise.all([call<Keyword[]>(`/apps/${app.id}/keywords`), call<ChangeRow[]>(`/apps/${app.id}/changes`)]);
+      setRows(nextRows);
+      setChanges(nextChanges);
       setError("");
     } catch (reason) {
       setError(message(reason));
@@ -169,10 +173,11 @@ function AppView({ app, apps, storefronts, progress, startCheck, reloadApps }: {
         <button className="danger" onClick={() => confirm(`¿Quitar ${app.name} de la lista? El historial de búsquedas se conserva.`) && act(() => call(`/apps/${app.id}`, "DELETE"))}>Quitar</button>
       </header>
       <div className="tabs" role="group" aria-label="Secciones">
-        {([["track", "Seguimiento"], ["research", "Investigar"], ["improve", "Mejorar"], ["gaps", "Competidores"]] as const).map(([key, label]) => <button key={key} aria-pressed={tab === key} onClick={() => setTab(key)}>{label}</button>)}
+        {([["track", "Seguimiento"], ["research", "Investigar"], ["improve", "Mejorar"], ["changes", "Cambios"], ["gaps", "Competidores"]] as const).map(([key, label]) => <button key={key} aria-pressed={tab === key} onClick={() => setTab(key)}>{label}</button>)}
       </div>
       {tab === "research" && <ResearchView app={app} storefronts={storefronts} reloadApps={reloadApps} />}
       {tab === "improve" && <ImproveView app={app} />}
+      {tab === "changes" && <ChangesView changes={changes} />}
       {tab === "gaps" && <GapsView app={app} apps={apps} reloadApps={reloadApps} />}
       {tab === "track" && <>
       <AddKeywords app={app} storefronts={storefronts} onAdded={async () => { await startCheck({}).catch(() => undefined); await Promise.all([load(), reloadApps()]); }} />
@@ -200,7 +205,7 @@ function AppView({ app, apps, storefronts, progress, startCheck, reloadApps }: {
               </table>
             </div>
             {detail
-              ? <Detail key={detail.id} row={detail} appId={app.id} days={days} onRemove={() => act(() => call(`/apps/${app.id}/keywords/${detail.id}`, "DELETE"))} />
+              ? <Detail key={detail.id} row={detail} appId={app.id} days={days} changes={changes} onRemove={() => act(() => call(`/apps/${app.id}/keywords/${detail.id}`, "DELETE"))} />
               : <p className="card empty">Elige una palabra para ver su evolución y quién ocupa los primeros puestos.</p>}
           </div>
         </>

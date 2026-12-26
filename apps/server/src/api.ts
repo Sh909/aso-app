@@ -149,6 +149,7 @@ export function createApi(store: Store, checker: Checker, researcher: Researcher
     store.saveListing(appId, locale, kind, { title: title.trim(), subtitle: subtitle.trim(), keywords: keywords?.trim() ?? null });
     return c.json(store.listings(appId)[locale]);
   });
+  api.get("/api/apps/:id/changes", (c) => c.json(store.changes(ownApp(c.req.param("id")))));
   api.get("/api/apps/:id/recommendations", (c) => c.json(store.recommendations(ownApp(c.req.param("id")))));
   api.post("/api/apps/:id/recommendations/dismiss", async (c) => {
     const { key } = (await c.req.json()) as { key?: unknown };

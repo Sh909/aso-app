@@ -173,6 +173,52 @@ describe("fichas", () => {
   });
 });
 
+describe("cambios de ficha", () => {
+  const base = { title: "Uno", subtitle: "", description: "d", icon: "/i", screenshots: ["/a"], price: "Gratis", version: "1" };
+  const check = (state: typeof base | null, position = 1) =>
+    new Checker(store, async () => found([...Array(position - 1).keys()].map((i) => i + 100).concat(1)), undefined, async () => state).run();
+
+  it("detecta el cambio, su intervalo y su efecto a los 7 días", async () => {
+    for (let i = 0; i < 4; i++) { await check(base, 20); nextDay(); }
+    nextDay(); // un día sin medir
+    for (let i = 0; i < 9; i++) { await check({ ...base, title: "Uno: gastos", version: "2" }, 5); nextDay(); }
+    const [change, ...rest] = store.changes(1);
+    expect(rest).toEqual([]);
+    expect(change).toMatchObject({ country: "es", previousDay: "2026-12-13", day: "2026-12-15", others: [], fields: [{ field: "title", before: "Uno", after: "Uno: gastos" }, { field: "version" }] });
+    expect(change!.impact[0]!.result).toMatchObject({ improved: 1, rows: [{ term: "gastos", before: 20, after: 5, touched: true }] });
+    expect(change!.impact[1]!.result).toBeNull();
+  });
+  it("revisa cada ficha una vez al día y tolera que no esté a la venta", async () => {
+    store.track(1, ["money"], ["us"]);
+    expect(store.pendingStates()).toEqual([{ appId: 1, country: "es" }, { appId: 1, country: "us" }]);
+    await check(base);
+    expect(store.pendingStates()).toEqual([]);
+    nextDay();
+    await check(null);
+    expect(store.changes(1)).toEqual([]);
+  });
+  it("dos versiones el mismo día cuentan como un cambio", () => {
+    store.saveState(1, "es", base);
+    nextDay();
+    store.saveState(1, "es", { ...base, title: "Dos" });
+    store.saveState(1, "es", { ...base, title: "Tres" });
+    expect(store.changes(1)).toMatchObject([{ fields: [{ before: "Uno", after: "Tres" }] }]);
+  });
+  it("un fallo al leer la ficha no estropea las posiciones", async () => {
+    const checker = new Checker(store, async () => found([1]), undefined, async () => { throw new Error("formato"); });
+    await checker.run();
+    expect(checker.progress).toMatchObject({ failed: 1, done: 2, total: 2, message: null });
+    expect(row().latest?.position).toBe(1);
+  });
+  it("registra los cambios del campo privado, no la primera vez que se apunta", () => {
+    const save = (keywords: string | null) => { store.saveListing(1, "es-ES", "live", { title: "Uno", subtitle: "", keywords }); nextDay(); };
+    save(null); save("uno"); 
+    expect(store.changes(1)).toEqual([]);
+    save("uno,dos");
+    expect(store.changes(1)).toMatchObject([{ country: "es", fields: [{ field: "keywords", before: "uno", after: "uno,dos" }] }]);
+  });
+});
+
 describe("Store", () => {
   it("un competidor añadido después aprovecha las búsquedas guardadas", async () => {
     await new Checker(store, async () => found([7, 1])).run();

@@ -2,7 +2,7 @@
 
 Herramienta local y gratuita para seguir y mejorar la visibilidad de apps en la App Store. Se ejecuta en tu Mac: sin cuentas, sin servidor externo y sin telemetría.
 
-**Estado:** fases 1 (rastreo), 2 (investigación de palabras) y 3 (mejora de la ficha). El resto está en [PLAN.md](PLAN.md).
+**Estado:** fases 1 (rastreo), 2 (investigación de palabras), 3 (mejora de la ficha) y 4 (medición de cambios, sin métricas de App Store Connect todavía). El resto está en [PLAN.md](PLAN.md).
 
 ## Qué hace
 
@@ -11,6 +11,7 @@ Herramienta local y gratuita para seguir y mejorar la visibilidad de apps en la 
 - Enseña las diez primeras apps de cada búsqueda.
 - **Investiga palabras:** a partir de una, encuentra hasta 20 variantes y las ordena por oportunidad, con popularidad estimada y dificultad explicada.
 - **Mejora la ficha:** editor de nombre, subtítulo y keywords por idioma, con límites reales, repeticiones y palabras cubiertas; propone el campo de keywords y recomienda qué hacer con [reglas fijas](docs/recomendaciones.md).
+- **Mide cada cambio:** detecta a diario cambios de nombre, subtítulo, descripción, icono, capturas, precio y versión, tuyos o de competidores, y [compara las posiciones](docs/impacto.md) a los 7, 14 y 28 días.
 - **Compara con competidores:** en qué palabras van por delante de ti.
 - Se actualiza sola cada día y exporta el historial a CSV.
 

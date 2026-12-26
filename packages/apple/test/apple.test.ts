@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AppleHttpError, Gate, PAUSE_MS, RateLimitedError, parseAppPage, parseAppReference, parseAppStoreSearch, parseHints, parseItunesSearch, parseWebSearch, storefrontHeader } from "../src/index.ts";
+import { AppleHttpError, Gate, PAUSE_MS, RateLimitedError, parseAppPage, parseAppReference, parseAppStoreSearch, parseHints, parseItunesSearch, parseLookupState, parseWebSearch, storefrontHeader } from "../src/index.ts";
 
 function fakeClock() {
   let time = 1_000_000;
@@ -57,6 +57,13 @@ describe("lectura de respuestas", () => {
     expect(parseAppPage(page({ adamId: "7", title: "Uno" }), 7).subtitle).toBe("");
     expect(() => parseAppPage(page({ adamId: "8", title: "Otra" }), 7)).toThrow();
     expect(() => parseAppPage("<html></html>", 7)).toThrow();
+  });
+  it("estado de la ficha: la imagen no cambia por el servidor o el tamaño", () => {
+    const state = (host: string, size: string) => parseLookupState(JSON.stringify({ results: [{ version: "1", description: "d", artworkUrl512: `https://${host}/v4/aa/icon.png/${size}`, screenshotUrls: [`https://${host}/v4/bb/uno.png/${size}`], formattedPrice: "Gratis" }] }));
+    expect(state("is1.mzstatic.com", "512x512bb.jpg")).toEqual(state("is5.mzstatic.com", "100x100bb.png"));
+    expect(state("x", "y")).toMatchObject({ icon: "/v4/aa/icon.png", screenshots: ["/v4/bb/uno.png"] });
+    expect(parseLookupState('{"results":[]}')).toBeNull();
+    expect(() => parseLookupState('{"results":[{}]}')).toThrow();
   });
   it("iTunes", () => {
     expect(parseItunesSearch('{"results":[{"trackId":5,"trackName":"A"}]}').ids).toEqual([5]);

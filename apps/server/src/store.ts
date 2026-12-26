@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { AppInfo, SearchResult, Source } from "@aso/apple";
-import { type Change, type DayCheck, type Factor, type Listing, type LiveListing, type Recommendation, addDays, changeSince, localDay, opportunity, recommend } from "@aso/core";
+import type { AppInfo, SearchResult, Source, StoreState } from "@aso/apple";
+import { type Change, type DayCheck, type Factor, type FieldChange, type Impact, type Listing, type ListingChange, type LiveListing, type Recommendation, addDays, changeSince, localDay, localeOf, measureImpact, opportunity, recommend } from "@aso/core";
 
 export interface Keyword { id: number; term: string; country: string }
 export interface AppRow extends AppInfo { country: string; keywordCount: number }
@@ -14,6 +14,7 @@ export interface KeywordRow extends Keyword {
   evaluation: Evaluation | null;
   opportunity: number | null;
 }
+export interface ChangeRow extends ListingChange { impact: Impact[]; others: string[] }
 export interface LocaleListings { draft: Listing | null; live: LiveListing | null }
 export type Origin = "seed" | "hint" | "title";
 export interface Evaluation { popularity: number | null; popularitySource: "estimate" | "apple"; difficulty: number; factors: Factor[]; brand: boolean }
@@ -313,6 +314,76 @@ export class Store {
     const dismissed = new Set((this.db.prepare("SELECT key FROM dismissed WHERE app_id = ?").all(appId) as { key: string }[]).map((row) => row.key));
     const keywords = this.keywordRows(appId, 35).map((row) => ({ term: row.term, country: row.country, history: row.history, opportunity: row.opportunity, brand: row.evaluation?.brand ?? false }));
     return recommend({ today: localDay(this.now()), keywords, rivals, live }).filter((item) => !dismissed.has(item.key));
+  }
+
+  /** Fichas por revisar hoy: cada app en su país y en los de las palabras que sigue. */
+  pendingStates(): { appId: number; country: string }[] {
+    return this.db.prepare(`
+      SELECT target.app_id AS appId, target.country FROM (
+        SELECT id AS app_id, country FROM apps
+        UNION SELECT app_id, keywords.country FROM tracked JOIN keywords ON keywords.id = keyword_id) AS target
+      WHERE NOT EXISTS (
+        SELECT 1 FROM store_states AS seen WHERE seen.app_id = target.app_id AND seen.country = target.country AND last_day = ?)
+      ORDER BY target.app_id, target.country`).all(localDay(this.now())) as unknown as { appId: number; country: string }[];
+  }
+
+  saveState(appId: number, country: string, state: StoreState): void {
+    const day = localDay(this.now());
+    const text = JSON.stringify(state);
+    const last = this.db.prepare("SELECT id, day, state FROM store_states WHERE app_id = ? AND country = ? ORDER BY id DESC LIMIT 1").get(appId, country) as { id: number; day: string; state: string } | undefined;
+    if (last?.state === text) this.db.prepare("UPDATE store_states SET last_day = ? WHERE id = ?").run(day, last.id);
+    // Dos versiones nuevas el mismo día son un solo cambio: cuenta la última.
+    else if (last?.day === day) this.db.prepare("UPDATE store_states SET state = ? WHERE id = ?").run(text, last.id);
+    else this.db.prepare("INSERT INTO store_states (app_id, country, day, last_day, state) VALUES (?, ?, ?, ?, ?)").run(appId, country, day, day, text);
+  }
+
+  /** Cambios de ficha, del más reciente al más antiguo, con su efecto en las posiciones. */
+  changes(appId: number): ChangeRow[] {
+    const today = localDay(this.now());
+    const found: ListingChange[] = [];
+    const states = this.db.prepare("SELECT country, day, last_day, state FROM store_states WHERE app_id = ? ORDER BY id")
+      .all(appId) as unknown as { country: string; day: string; last_day: string; state: string }[];
+    for (const versions of Map.groupBy(states, (row) => row.country).values()) {
+      for (const [i, row] of versions.entries()) {
+        const previous = versions[i - 1];
+        if (!previous) continue;
+        const [before, after] = [JSON.parse(previous.state) as StoreState, JSON.parse(row.state) as StoreState];
+        const fields: FieldChange[] = [];
+        for (const field of ["title", "subtitle", "description", "price", "version"] as const) {
+          if (before[field] !== after[field]) fields.push({ field, before: before[field], after: after[field] });
+        }
+        if (before.icon !== after.icon) fields.push({ field: "icon", before: "", after: "" });
+        if (before.screenshots.join() !== after.screenshots.join()) fields.push({ field: "screenshots", before: String(before.screenshots.length), after: String(after.screenshots.length) });
+        if (fields.length > 0) found.push({ country: row.country, day: row.day, previousDay: previous.last_day, fields });
+      }
+    }
+
+    const rows = this.keywordRows(appId, 150);
+    // El campo de keywords es privado: sus cambios salen de las fichas que se registran como publicadas.
+    const live = this.db.prepare("SELECT locale, keywords, day FROM listings WHERE app_id = ? AND kind = 'live' ORDER BY id")
+      .all(appId) as unknown as { locale: string; keywords: string | null; day: string }[];
+    const countries = [...new Set([...rows.map((row) => row.country), ...states.map((row) => row.country)])];
+    for (const versions of Map.groupBy(live, (row) => row.locale).values()) {
+      for (const [i, row] of versions.entries()) {
+        const previous = versions[i - 1];
+        // Pasar de «no lo sé» a un valor es apuntarlo, no cambiarlo.
+        if (!previous || previous.keywords === null || row.keywords === null || previous.keywords === row.keywords) continue;
+        const field: FieldChange = { field: "keywords", before: previous.keywords, after: row.keywords };
+        for (const country of countries.filter((code) => localeOf(code) === row.locale)) {
+          const same = found.find((change) => change.country === country && change.day === row.day);
+          if (same) same.fields.push(field);
+          else found.push({ country, day: row.day, previousDay: addDays(row.day, -1), fields: [field] });
+        }
+      }
+    }
+
+    const keywords = rows.map((row) => ({ term: row.term, country: row.country, popularity: row.evaluation?.popularity ?? null, history: row.history }));
+    return found.map((change) => ({
+      ...change,
+      impact: measureImpact(change, keywords, today),
+      // Otros cambios cercanos en el mismo país impiden atribuir el efecto a uno solo.
+      others: found.filter((other) => other !== change && other.country === change.country && other.day >= addDays(change.day, -7) && other.day <= addDays(change.day, 28)).map((other) => other.day),
+    })).sort((a, b) => b.day.localeCompare(a.day) || a.country.localeCompare(b.country));
   }
 
   dismiss(appId: number, key: string): void {

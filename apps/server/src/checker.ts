@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { RateLimitedError, type SearchResult, searchAppStore, searchItunes } from "@aso/apple";
+import { RateLimitedError, type SearchResult, type StoreState, searchAppStore, searchItunes } from "@aso/apple";
 import type { Store } from "./store.ts";
 
 type Search = (term: string, country: string) => Promise<SearchResult>;
+type ReadState = (appId: number, country: string) => Promise<StoreState | null>;
 export interface Progress { running: boolean; total: number; done: number; failed: number; message: string | null }
 
 export const LOCK = "check";
@@ -15,12 +16,15 @@ export class Checker {
   readonly #store: Store;
   readonly #primary: Search;
   readonly #backup: Search;
+  readonly #readState: ReadState | null;
   readonly #owner = randomUUID();
 
-  constructor(store: Store, primary: Search = searchAppStore, backup: Search = searchItunes) {
+  /** Sin `readState` no se vigilan los cambios de ficha. */
+  constructor(store: Store, primary: Search = searchAppStore, backup: Search = searchItunes, readState: ReadState | null = null) {
     this.#store = store;
     this.#primary = primary;
     this.#backup = backup;
+    this.#readState = readState;
   }
 
   /**
@@ -54,6 +58,7 @@ export class Checker {
         }
         progress.done++;
       }
+      if (!progress.message) await this.#watchListings(progress);
     } catch (error) {
       progress.message = messageOf(error);
     } finally {
@@ -61,6 +66,27 @@ export class Checker {
       progress.running = false;
     }
     return true;
+  }
+
+  async #watchListings(progress: Progress): Promise<void> {
+    if (!this.#readState) return;
+    const targets = this.#store.pendingStates();
+    progress.total += targets.length;
+    for (const { appId, country } of targets) {
+      if (!this.#store.acquireLock(LOCK, this.#owner, LOCK_TTL_MS)) throw new Error("Otra comprobación ha tomado el relevo");
+      try {
+        const state = await this.#readState(appId, country);
+        if (state && this.#store.hasApp(appId)) this.#store.saveState(appId, country, state);
+      } catch (error) {
+        progress.failed++;
+        console.error(`No se pudo revisar la ficha ${appId} (${country}): ${messageOf(error)}`);
+        if (error instanceof RateLimitedError) {
+          progress.message = `Comprobación detenida: ${error.message}`;
+          return;
+        }
+      }
+      progress.done++;
+    }
   }
 
   async #search(term: string, country: string): Promise<SearchResult> {

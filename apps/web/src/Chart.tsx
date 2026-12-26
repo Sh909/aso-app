@@ -20,7 +20,7 @@ function segments(checks: DayCheck[]): DayCheck[][] {
   return result;
 }
 
-export function RankChart({ history }: { history: DayCheck[] }) {
+export function RankChart({ history, marks }: { history: DayCheck[]; marks: { day: string; text: string }[] }) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(600);
   const [active, setActive] = useState<number | null>(null);
@@ -47,6 +47,8 @@ export function RankChart({ history }: { history: DayCheck[] }) {
   const y = (position: number) => PAD.top + ((position - low) / (high - low)) * (HEIGHT - PAD.top - PAD.bottom);
   const ticks = [...new Set([low, Math.round((low + high) / 2), high])];
   const point = active === null ? undefined : history[active];
+  const visible = marks.filter((mark) => mark.day >= first.day && mark.day <= last.day);
+  const mark = visible.find((item) => item.day === point?.day);
   const move = (index: number) => setActive(Math.max(0, Math.min(history.length - 1, index)));
 
   return (
@@ -72,6 +74,10 @@ export function RankChart({ history }: { history: DayCheck[] }) {
         ))}
         <text className="tick" x={PAD.left} y={HEIGHT - 6}>{formatDay(first.day)}</text>
         {span > 0 && <text className="tick" x={width - PAD.right} y={HEIGHT - 6} textAnchor="end">{formatDay(last.day)}</text>}
+        {visible.map((item) => (
+          <g key={item.day}><line className="mark" x1={x(item.day)} x2={x(item.day)} y1={PAD.top} y2={HEIGHT - PAD.bottom} />
+            <path className="flag" d={`M${x(item.day) - 5} ${PAD.top - 8}h10l-5 8z`} /></g>
+        ))}
         {point && <line className="cross" x1={x(point.day)} x2={x(point.day)} y1={PAD.top} y2={HEIGHT - PAD.bottom} />}
         {segments(history).map((part) =>
           part.length === 1
@@ -90,8 +96,10 @@ export function RankChart({ history }: { history: DayCheck[] }) {
         <div className="tooltip" role="status" style={{ left: Math.max(70, Math.min(width - 70, x(point.day))) }}>
           <strong>{point.position === null ? `Fuera de los ${point.depth}` : `Puesto ${point.position}`}</strong>
           <span>{formatDay(point.day)}</span>
+          {mark && <span>Cambio: {mark.text}</span>}
         </div>
       )}
+      {visible.length > 0 && <p className="small muted">▼ Cambios de ficha: {visible.map((item) => `${formatDay(item.day)} (${item.text})`).join("; ")}</p>}
     </div>
   );
 }
