@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { type DayCheck, addDays } from "@aso/core";
 import { formatDay } from "./api.ts";
+import { t } from "./i18n.ts";
 
 const HEIGHT = 220;
 const PAD = { top: 12, right: 44, bottom: 26, left: 40 };
@@ -34,7 +35,7 @@ export function RankChart({ history, marks }: { history: DayCheck[]; marks: { da
   const first = history[0];
   const last = history.at(-1);
   if (!first || !last || positions.length === 0) {
-    return <p className="empty">{history.length ? "La app no ha aparecido en los resultados en este periodo." : "Aún no hay historial en este periodo."}</p>;
+    return <p className="empty">{history.length ? t("La app no ha aparecido en los resultados en este periodo.", "The app has not appeared in the results in this period.") : t("Aún no hay historial en este periodo.", "There is no history in this period yet.")}</p>;
   }
 
   // Eje invertido: el puesto 1 arriba.
@@ -54,7 +55,7 @@ export function RankChart({ history, marks }: { history: DayCheck[]; marks: { da
   return (
     <div
       className="chart" ref={box} tabIndex={0} role="group"
-      aria-label="Evolución de la posición. Usa las flechas para recorrer los días."
+      aria-label={t("Evolución de la posición. Usa las flechas para recorrer los días.", "Rank over time. Use the arrow keys to move through the days.")}
       onPointerMove={(event) => {
         const px = event.clientX - event.currentTarget.getBoundingClientRect().left;
         move(history.reduce((best, check, i) => (Math.abs(x(check.day) - px) < Math.abs(x(history[best]!.day) - px) ? i : best), 0));
@@ -94,12 +95,12 @@ export function RankChart({ history, marks }: { history: DayCheck[]; marks: { da
       </svg>
       {point && (
         <div className="tooltip" role="status" style={{ left: Math.max(70, Math.min(width - 70, x(point.day))) }}>
-          <strong>{point.position === null ? `Fuera de los ${point.depth}` : `Puesto ${point.position}`}</strong>
+          <strong>{point.position === null ? t(`Fuera de los ${point.depth}`, `Not in the top ${point.depth}`) : t(`Puesto ${point.position}`, `Rank ${point.position}`)}</strong>
           <span>{formatDay(point.day)}</span>
-          {mark && <span>Cambio: {mark.text}</span>}
+          {mark && <span>{t("Cambio", "Change")}: {mark.text}</span>}
         </div>
       )}
-      {visible.length > 0 && <p className="small muted">▼ Cambios de ficha: {visible.map((item) => `${formatDay(item.day)} (${item.text})`).join("; ")}</p>}
+      {visible.length > 0 && <p className="small muted">▼ {t("Cambios de ficha", "Listing changes")}: {visible.map((item) => `${formatDay(item.day)} (${item.text})`).join("; ")}</p>}
     </div>
   );
 }

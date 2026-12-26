@@ -1,8 +1,9 @@
 import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { type Change, addDays, localDay } from "@aso/core";
-import { type App, type ChangeRow, type Keyword, type Progress, type Top, call, countryName, formatDay, message } from "./api.ts";
-import { ChangesView, FIELD_NAMES } from "./Changes.tsx";
+import { type Change, type Lang, addDays, localDay } from "@aso/core";
+import { type App, type ChangeRow, type Keyword, type Progress, type Top, call, countryName, formatDay, message, translated } from "./api.ts";
+import { currentLang, dateLocale, setLang, t } from "./i18n.ts";
+import { ChangesView, fieldName } from "./Changes.tsx";
 import { RankChart } from "./Chart.tsx";
 import { ImproveView } from "./Improve.tsx";
 import { GapsView, ResearchView } from "./Research.tsx";
@@ -10,27 +11,27 @@ import "./style.css";
 
 function ChangeCell({ change }: { change: Change }) {
   switch (change.kind) {
-    case "none": return <span className="muted" title="Sin dato para comparar">—</span>;
-    case "absent": return <span className="muted">fuera</span>;
-    case "entered": return <span className="up">▲ entra</span>;
-    case "left": return <span className="down" title={`Estaba en el puesto ${change.from}`}>▼ sale</span>;
+    case "none": return <span className="muted" title={t("Sin dato para comparar", "No data to compare with")}>—</span>;
+    case "absent": return <span className="muted">{t("fuera", "not found")}</span>;
+    case "entered": return <span className="up">▲ {t("entra", "new")}</span>;
+    case "left": return <span className="down" title={t(`Estaba en el puesto ${change.from}`, `It ranked ${change.from}`)}>▼ {t("sale", "lost")}</span>;
     case "moved":
       if (change.places === 0) return <span className="muted">=</span>;
       return change.places > 0
-        ? <span className="up" aria-label={`Sube ${change.places}`}>▲ {change.places}</span>
-        : <span className="down" aria-label={`Baja ${-change.places}`}>▼ {-change.places}</span>;
+        ? <span className="up" aria-label={t(`Sube ${change.places}`, `Up ${change.places}`)}>▲ {change.places}</span>
+        : <span className="down" aria-label={t(`Baja ${-change.places}`, `Down ${-change.places}`)}>▼ {-change.places}</span>;
   }
 }
 
 function Position({ row }: { row: Keyword }) {
-  if (!row.latest) return row.error ? <span className="down" title={row.error}>Error</span> : <span className="muted">Pendiente</span>;
+  if (!row.latest) return row.error ? <span className="down" title={translated(row.error)}>Error</span> : <span className="muted">{t("Pendiente", "Pending")}</span>;
   const stale = row.latest.day !== localDay(new Date());
   return (
     <>
-      {row.latest.position === null ? <span className="muted">Fuera de los {row.latest.depth}</span> : <strong>{row.latest.position}</strong>}
-      {row.latest.source === "itunes" && <span className="tag" title="Dato de la fuente de respaldo, que ordena distinto. No entra en los cambios ni en la gráfica.">respaldo</span>}
+      {row.latest.position === null ? <span className="muted">{t(`Fuera de los ${row.latest.depth}`, `Not in the top ${row.latest.depth}`)}</span> : <strong>{row.latest.position}</strong>}
+      {row.latest.source === "itunes" && <span className="tag" title={t("Dato de la fuente de respaldo, que ordena distinto. No entra en los cambios ni en la gráfica.", "From the backup source, which sorts differently. Left out of changes and the chart.")}>{t("respaldo", "backup")}</span>}
       {stale && <span className="tag">{formatDay(row.latest.day)}</span>}
-      {row.error && <span className="tag warn" title={`El último intento falló: ${row.error}`}>⚠ falló</span>}
+      {row.error && <span className="tag warn" title={t("El último intento falló: ", "The last attempt failed: ") + translated(row.error)}>⚠ {t("falló", "failed")}</span>}
     </>
   );
 }
@@ -39,7 +40,7 @@ function Position({ row }: { row: Keyword }) {
 const rank = (row: Keyword) => row.latest?.position ?? (row.latest ? 1000 : 2000);
 const gain = (change: Change) => (change.kind === "moved" ? change.places : change.kind === "entered" ? 500 : change.kind === "left" ? -500 : null);
 const SORTS: Record<string, (a: Keyword, b: Keyword) => number> = {
-  term: (a, b) => a.term.localeCompare(b.term, "es"),
+  term: (a, b) => a.term.localeCompare(b.term, currentLang()),
   position: (a, b) => rank(a) - rank(b),
   change7: (a, b) => (gain(b.change7) ?? -1000) - (gain(a.change7) ?? -1000),
 };
@@ -57,21 +58,21 @@ function Detail({ row, appId, days, changes, onRemove }: { row: Keyword; appId: 
   const since = addDays(localDay(new Date()), -days);
   const history = row.history.filter((check) => check.day > since);
   return (
-    <section className="card detail" aria-label={`Detalle de ${row.term}`}>
+    <section className="card detail" aria-label={t(`Detalle de ${row.term}`, `Details for ${row.term}`)}>
       <header>
         <h2>{row.term} <span className="muted">· {countryName(row.country)}</span></h2>
-        <button className="danger" onClick={onRemove}>Dejar de seguir</button>
+        <button className="danger" onClick={onRemove}>{t("Dejar de seguir", "Stop tracking")}</button>
       </header>
-      <h3>Posición por día</h3>
-      <RankChart history={history} marks={changes.filter((change) => change.country === row.country).map((change) => ({ day: change.day, text: change.fields.map((field) => FIELD_NAMES[field.field]).join(", ") }))} />
+      <h3>{t("Posición por día", "Daily rank")}</h3>
+      <RankChart history={history} marks={changes.filter((change) => change.country === row.country).map((change) => ({ day: change.day, text: change.fields.map((field) => fieldName(field.field)).join(", ") }))} />
       {history.length > 0 && (
         <details>
-          <summary>Ver como tabla</summary>
-          <table><thead><tr><th>Día</th><th className="num">Puesto</th></tr></thead>
-            <tbody>{history.toReversed().map((check) => <tr key={check.day}><td>{formatDay(check.day)}</td><td className="num">{check.position ?? `Fuera de los ${check.depth}`}</td></tr>)}</tbody></table>
+          <summary>{t("Ver como tabla", "View as table")}</summary>
+          <table><thead><tr><th>{t("Día", "Day")}</th><th className="num">{t("Puesto", "Rank")}</th></tr></thead>
+            <tbody>{history.toReversed().map((check) => <tr key={check.day}><td>{formatDay(check.day)}</td><td className="num">{check.position ?? t(`Fuera de los ${check.depth}`, `Not in the top ${check.depth}`)}</td></tr>)}</tbody></table>
         </details>
       )}
-      <h3>Diez primeras apps</h3>
+      <h3>{t("Diez primeras apps", "Top ten apps")}</h3>
       {error && <p className="error">{error}</p>}
       <ol className="top">
         {top?.apps.map((app) => (
@@ -79,11 +80,11 @@ function Detail({ row, appId, days, changes, onRemove }: { row: Keyword; appId: 
             <span className="num">{app.position}</span>
             {app.icon ? <img src={app.icon} alt="" width={32} height={32} loading="lazy" /> : <span className="noicon" />}
             <a href={`https://apps.apple.com/${row.country}/app/id${app.id}`} target="_blank" rel="noreferrer">{app.name ?? `App ${app.id}`}</a>
-            <span className="muted">{app.ratingCount === null ? "" : `${app.ratingCount.toLocaleString("es-ES")} valoraciones`}</span>
+            <span className="muted">{app.ratingCount === null ? "" : `${app.ratingCount.toLocaleString(dateLocale())} ${t("valoraciones", "ratings")}`}</span>
           </li>
         ))}
       </ol>
-      {top?.apps.length === 0 && <p className="empty">Todavía no hay resultados guardados.</p>}
+      {top?.apps.length === 0 && <p className="empty">{t("Todavía no hay resultados guardados.", "No saved results yet.")}</p>}
     </section>
   );
 }
@@ -109,18 +110,18 @@ function AddKeywords({ app, storefronts, onAdded }: { app: App; storefronts: str
   };
   return (
     <form className="card add" onSubmit={submit}>
-      <label>Palabras clave, separadas por comas o líneas
-        <textarea rows={2} value={terms} onChange={(event) => setTerms(event.target.value)} placeholder="control de gastos, ahorro, presupuesto" required />
+      <label>{t("Palabras clave, separadas por comas o líneas", "Keywords, separated by commas or new lines")}
+        <textarea rows={2} value={terms} onChange={(event) => setTerms(event.target.value)} placeholder={t("control de gastos, ahorro, presupuesto", "expense tracker, savings, budget")} required />
       </label>
       <div className="row">
         {countries.map((code) => (
-          <button type="button" className="chip" key={code} onClick={() => setCountries(countries.filter((c) => c !== code))} aria-label={`Quitar ${countryName(code)}`}>{countryName(code)} ✕</button>
+          <button type="button" className="chip" key={code} onClick={() => setCountries(countries.filter((c) => c !== code))} aria-label={t(`Quitar ${countryName(code)}`, `Remove ${countryName(code)}`)}>{countryName(code)} ✕</button>
         ))}
-        <select aria-label="Añadir país" value="" onChange={(event) => setCountries([...countries, event.target.value])}>
-          <option value="" disabled>Añadir país…</option>
+        <select aria-label={t("Añadir país", "Add country")} value="" onChange={(event) => setCountries([...countries, event.target.value])}>
+          <option value="" disabled>{t("Añadir país…", "Add country…")}</option>
           {storefronts.filter((code) => !countries.includes(code)).map((code) => <option key={code} value={code}>{countryName(code)}</option>)}
         </select>
-        <button className="primary" disabled={busy || countries.length === 0}>Seguir palabras</button>
+        <button className="primary" disabled={busy || countries.length === 0}>{t("Seguir palabras", "Track keywords")}</button>
       </div>
       {error && <p className="error" role="alert">{error}</p>}
     </form>
@@ -167,13 +168,13 @@ function AppView({ app, apps, storefronts, progress, startCheck, reloadApps }: {
     <>
       <header className="title">
         {app.icon && <img src={app.icon} alt="" width={48} height={48} />}
-        <div><h1>{app.name}</h1><p className="muted">{app.seller}{app.rating !== null && ` · ★ ${app.rating.toFixed(1)} (${app.ratingCount?.toLocaleString("es-ES")}) en ${countryName(app.country)}`}</p></div>
-        <button disabled={progress.running || !rows?.length} onClick={() => act(() => startCheck({ appId: app.id, force: true }))}>Comprobar ahora</button>
-        <a className="button" href={`/api/apps/${app.id}/export.csv`}>Exportar CSV</a>
-        <button className="danger" onClick={() => confirm(`¿Quitar ${app.name} de la lista? El historial de búsquedas se conserva.`) && act(() => call(`/apps/${app.id}`, "DELETE"))}>Quitar</button>
+        <div><h1>{app.name}</h1><p className="muted">{app.seller}{app.rating !== null && ` · ★ ${app.rating.toFixed(1)} (${app.ratingCount?.toLocaleString(dateLocale())}) ${t("en", "in")} ${countryName(app.country)}`}</p></div>
+        <button disabled={progress.running || !rows?.length} onClick={() => act(() => startCheck({ appId: app.id, force: true }))}>{t("Comprobar ahora", "Check now")}</button>
+        <a className="button" href={`/api/apps/${app.id}/export.csv?lang=${currentLang()}`}>{t("Exportar CSV", "Export CSV")}</a>
+        <button className="danger" onClick={() => confirm(t(`¿Quitar ${app.name} de la lista? El historial de búsquedas se conserva.`, `Remove ${app.name} from the list? Its search history is kept.`)) && act(() => call(`/apps/${app.id}`, "DELETE"))}>{t("Quitar", "Remove")}</button>
       </header>
-      <div className="tabs" role="group" aria-label="Secciones">
-        {([["track", "Seguimiento"], ["research", "Investigar"], ["improve", "Mejorar"], ["changes", "Cambios"], ["gaps", "Competidores"]] as const).map(([key, label]) => <button key={key} aria-pressed={tab === key} onClick={() => setTab(key)}>{label}</button>)}
+      <div className="tabs" role="group" aria-label={t("Secciones", "Sections")}>
+        {([["track", t("Seguimiento", "Tracking")], ["research", t("Investigar", "Research")], ["improve", t("Mejorar", "Improve")], ["changes", t("Cambios", "Changes")], ["gaps", t("Competidores", "Competitors")]] as const).map(([key, label]) => <button key={key} aria-pressed={tab === key} onClick={() => setTab(key)}>{label}</button>)}
       </div>
       {tab === "research" && <ResearchView app={app} storefronts={storefronts} reloadApps={reloadApps} />}
       {tab === "improve" && <ImproveView app={app} />}
@@ -182,17 +183,17 @@ function AppView({ app, apps, storefronts, progress, startCheck, reloadApps }: {
       {tab === "track" && <>
       <AddKeywords app={app} storefronts={storefronts} onAdded={async () => { await startCheck({}).catch(() => undefined); await Promise.all([load(), reloadApps()]); }} />
       {error && <p className="error" role="alert">{error}</p>}
-      {rows?.length === 0 && <p className="empty">Añade las primeras palabras clave para empezar a medir.</p>}
+      {rows?.length === 0 && <p className="empty">{t("Añade las primeras palabras clave para empezar a medir.", "Add your first keywords to start tracking.")}</p>}
       {rows && rows.length > 0 && (
         <>
           <div className="row filters">
-            <label>Periodo <select value={days} onChange={(event) => setDays(Number(event.target.value))}><option value={7}>7 días</option><option value={30}>30 días</option><option value={90}>90 días</option></select></label>
-            <label>País <select value={filter} onChange={(event) => setCountry(event.target.value)}><option value="">Todos</option>{countries.map((code) => <option key={code} value={code}>{countryName(code)}</option>)}</select></label>
+            <label>{t("Periodo", "Period")} <select value={days} onChange={(event) => setDays(Number(event.target.value))}><option value={7}>{t("7 días", "7 days")}</option><option value={30}>{t("30 días", "30 days")}</option><option value={90}>{t("90 días", "90 days")}</option></select></label>
+            <label>{t("País", "Country")} <select value={filter} onChange={(event) => setCountry(event.target.value)}><option value="">{t("Todos", "All")}</option>{countries.map((code) => <option key={code} value={code}>{countryName(code)}</option>)}</select></label>
           </div>
           <div className="columns">
             <div className="card scroll">
               <table>
-                <thead><tr>{header("term", "Palabra")}<th>País</th>{header("position", "Puesto", true)}<th className="num">1 día</th>{header("change7", "7 días", true)}<th className="num">30 días</th></tr></thead>
+                <thead><tr>{header("term", t("Palabra", "Keyword"))}<th>{t("País", "Country")}</th>{header("position", t("Puesto", "Rank"), true)}<th className="num">{t("1 día", "1 day")}</th>{header("change7", t("7 días", "7 days"), true)}<th className="num">{t("30 días", "30 days")}</th></tr></thead>
                 <tbody>
                   {visible.map((row) => (
                     <tr key={row.id} className={row.id === selected ? "selected" : ""} onClick={() => setSelected(row.id)}>
@@ -206,7 +207,7 @@ function AppView({ app, apps, storefronts, progress, startCheck, reloadApps }: {
             </div>
             {detail
               ? <Detail key={detail.id} row={detail} appId={app.id} days={days} changes={changes} onRemove={() => act(() => call(`/apps/${app.id}/keywords/${detail.id}`, "DELETE"))} />
-              : <p className="card empty">Elige una palabra para ver su evolución y quién ocupa los primeros puestos.</p>}
+              : <p className="card empty">{t("Elige una palabra para ver su evolución y quién ocupa los primeros puestos.", "Choose a keyword to see its history and who holds the top spots.")}</p>}
           </div>
         </>
       )}
@@ -214,6 +215,13 @@ function AppView({ app, apps, storefronts, progress, startCheck, reloadApps }: {
     </>
   );
 }
+
+/** Tienda para un número de app sin país: la del navegador, si existe. */
+const homeCountry = (storefronts: string[]): string => {
+  if (currentLang() === "es") return "es";
+  const region = new Intl.Locale(navigator.language).region?.toLowerCase();
+  return region && storefronts.includes(region) ? region : "us";
+};
 
 const IDLE: Progress = { running: false, total: 0, done: 0, failed: 0, message: null };
 
@@ -225,6 +233,8 @@ function Root() {
   const [reference, setReference] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // El idioma vive en i18n.ts; este estado solo hace que se vuelva a pintar todo sin perder lo escrito.
+  const [lang, setLangState] = useState(currentLang());
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const loadApps = useCallback(async () => setApps(await call<App[]>("/apps")), []);
@@ -240,7 +250,7 @@ function Root() {
   }, []);
   useEffect(() => {
     loadApps().catch((reason) => setError(message(reason)));
-    call<string[]>("/storefronts").then((codes) => setStorefronts(codes.sort((a, b) => countryName(a).localeCompare(countryName(b), "es"))), () => undefined);
+    call<string[]>("/storefronts").then((codes) => setStorefronts(codes), () => undefined);
     void poll();
     return () => clearTimeout(timer.current);
   }, [loadApps, poll]);
@@ -257,7 +267,7 @@ function Root() {
     setBusy(true);
     setError("");
     try {
-      const added = await call<App>("/apps", "POST", { reference });
+      const added = await call<App>("/apps", "POST", { reference, country: homeCountry(storefronts) });
       setReference("");
       await loadApps();
       setCurrent(added.id);
@@ -268,6 +278,7 @@ function Root() {
     }
   };
   const app = apps?.find((item) => item.id === current) ?? apps?.[0];
+  const sortedStorefronts = storefronts.toSorted((a, b) => countryName(a).localeCompare(countryName(b), lang));
   return (
     <div className="layout">
       <nav>
@@ -278,21 +289,22 @@ function Root() {
           </button></li>
         ))}</ul>
         <form onSubmit={add}>
-          <label>Añadir app
+          <label>{t("Añadir app", "Add app")}
             <input value={reference} onChange={(event) => setReference(event.target.value)} placeholder="https://apps.apple.com/…" required />
           </label>
-          <button className="primary" disabled={busy}>{busy ? "Buscando…" : "Añadir"}</button>
+          <button className="primary" disabled={busy}>{busy ? t("Buscando…", "Searching…") : t("Añadir", "Add")}</button>
           {error && <p className="error" role="alert">{error}</p>}
         </form>
         <div className="status" role="status">
-          {progress.running && <>Comprobando {Math.min(progress.done + 1, progress.total)} de {progress.total}<progress max={progress.total || 1} value={progress.done} /></>}
-          {!progress.running && progress.message}
-          {!progress.running && !progress.message && progress.failed > 0 && `${progress.failed} comprobaciones fallaron`}
+          {progress.running && <>{t(`Comprobando ${Math.min(progress.done + 1, progress.total)} de ${progress.total}`, `Checking ${Math.min(progress.done + 1, progress.total)} of ${progress.total}`)}<progress max={progress.total || 1} value={progress.done} /></>}
+          {!progress.running && progress.message && translated(progress.message)}
+          {!progress.running && !progress.message && progress.failed > 0 && t(`${progress.failed} comprobaciones fallaron`, `Failed checks: ${progress.failed}`)}
         </div>
+        <label className="language">{t("Idioma", "Language")} <select value={lang} onChange={(event) => { const next = event.target.value as Lang; setLang(next); setLangState(next); }}><option value="en">English</option><option value="es">Español</option></select></label>
       </nav>
       <main>
-        {app && <AppView key={app.id} app={app} apps={apps ?? []} storefronts={storefronts} progress={progress} startCheck={startCheck} reloadApps={loadApps} />}
-        {apps?.length === 0 && <div className="welcome"><h1>Empieza por añadir una app</h1><p>Pega a la izquierda su enlace de la App Store. Puede ser tuya o de un competidor.</p></div>}
+        {app && <AppView key={app.id} app={app} apps={apps ?? []} storefronts={sortedStorefronts} progress={progress} startCheck={startCheck} reloadApps={loadApps} />}
+        {apps?.length === 0 && <div className="welcome"><h1>{t("Empieza por añadir una app", "Start by adding an app")}</h1><p>{t("Pega a la izquierda su enlace de la App Store. Puede ser tuya o de un competidor.", "Paste its App Store link on the left. It can be yours or a competitor's.")}</p></div>}
       </main>
     </div>
   );

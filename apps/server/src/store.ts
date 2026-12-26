@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { AppInfo, SearchResult, Source, StoreState } from "@aso/apple";
-import { type Change, type DayCheck, type Factor, type FieldChange, type Impact, type Listing, type ListingChange, type LiveListing, type Recommendation, addDays, changeSince, localDay, localeOf, measureImpact, opportunity, recommend } from "@aso/core";
+import { type Change, type DayCheck, type Factor, type FieldChange, type Impact, type Lang, type Listing, type ListingChange, type LiveListing, type Recommendation, addDays, changeSince, localDay, localeOf, measureImpact, opportunity, recommend } from "@aso/core";
 
 export interface Keyword { id: number; term: string; country: string }
 export interface AppRow extends AppInfo { country: string; keywordCount: number }
@@ -305,7 +305,7 @@ export class Store {
     });
   }
 
-  recommendations(appId: number): Recommendation[] {
+  recommendations(appId: number, lang: Lang = "es"): Recommendation[] {
     const live = Object.fromEntries(Object.entries(this.listings(appId)).flatMap(([locale, entry]) => (entry.live ? [[locale, entry.live]] : [])));
     const rivals = this.apps().filter((app) => app.id !== appId).map((app) => {
       const rows = new Map(this.keywordRows(appId, 14, app.id).map((row) => [`${row.country}:${row.term}`, row.history]));
@@ -313,7 +313,7 @@ export class Store {
     });
     const dismissed = new Set((this.db.prepare("SELECT key FROM dismissed WHERE app_id = ?").all(appId) as { key: string }[]).map((row) => row.key));
     const keywords = this.keywordRows(appId, 35).map((row) => ({ term: row.term, country: row.country, history: row.history, opportunity: row.opportunity, brand: row.evaluation?.brand ?? false }));
-    return recommend({ today: localDay(this.now()), keywords, rivals, live }).filter((item) => !dismissed.has(item.key));
+    return recommend({ today: localDay(this.now()), keywords, rivals, live }, lang).filter((item) => !dismissed.has(item.key));
   }
 
   /** Fichas por revisar hoy: cada app en su país y en los de las palabras que sigue. */

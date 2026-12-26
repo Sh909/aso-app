@@ -23,8 +23,7 @@ ASO App is a free, open-source App Store Optimization (ASO) tool. It has no acco
 
 <sub>Screenshots come from <code>npm run demo</code>. The apps, ranks and ratings in them are made up.</sub>
 
-> [!NOTE]
-> The interface is only available in Spanish for now. It tracks App Stores in other countries and keywords in any language.
+The interface is available in English and Spanish. It follows your browser's language, and you can switch at the bottom of the sidebar.
 
 ## Quick start
 

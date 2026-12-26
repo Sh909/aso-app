@@ -5,13 +5,13 @@
 Herramienta local y gratuita para seguir y mejorar la visibilidad de apps en la App Store. Se ejecuta en tu Mac: sin cuentas, sin servidor externo y sin telemetría.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/tracking-dark.png">
-  <img src="docs/images/tracking.png" alt="Pantalla de seguimiento: tabla de palabras con su puesto y gráfica de posición con la fecha de un cambio de nombre marcada">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/es/tracking-dark.png">
+  <img src="docs/images/es/tracking.png" alt="Pantalla de seguimiento: tabla de palabras con su puesto y gráfica de posición con la fecha de un cambio de nombre marcada">
 </picture>
 
 <sub>Las capturas son de `npm run demo`: las apps, los puestos y las valoraciones son inventados.</sub>
 
-Lo pendiente está en el [plan](docs/plan.md).
+La interfaz está en español e inglés: sigue el idioma del navegador y se cambia al pie de la barra lateral. Lo pendiente está en el [plan](docs/plan.md).
 
 ## Qué hace
 

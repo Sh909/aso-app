@@ -3,6 +3,9 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { say, systemLang } from "@aso/core";
+
+const t = say(systemLang());
 
 const LABEL = "local.aso-app.daily";
 const root = join(import.meta.dirname, "..");
@@ -38,12 +41,12 @@ if (action === "install") {
 `);
   unload();
   execFileSync("launchctl", ["bootstrap", domain, file], { stdio: "inherit" });
-  console.log(`Tarea instalada (${hours.map((hour) => `${hour}:00`).join(", ")}). Registro: ${join(root, "data/daily.log")}`);
+  console.log(`${t("Tarea instalada", "Task installed")} (${hours.map((hour) => `${hour}:00`).join(", ")}). ${t("Registro", "Log")}: ${join(root, "data/daily.log")}`);
 } else if (action === "remove") {
   unload();
   rmSync(file, { force: true });
-  console.log("Tarea eliminada");
+  console.log(t("Tarea eliminada", "Task removed"));
 } else {
-  console.error("Uso: node scripts/schedule.ts install|remove");
+  console.error(t("Uso: node scripts/schedule.ts install|remove", "Usage: node scripts/schedule.ts install|remove"));
   process.exitCode = 1;
 }

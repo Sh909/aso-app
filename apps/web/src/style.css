@@ -32,6 +32,7 @@ button:disabled { opacity: .5; cursor: default; }
 .muted, .empty { color: var(--muted); font-weight: 400; }
 .layout { display: grid; grid-template-columns: 250px minmax(0, 1fr); min-height: 100vh; }
 nav { background: var(--surface); border-right: 1px solid var(--border); padding: 18px 12px; display: flex; flex-direction: column; gap: 16px; }
+@media (min-width: 701px) { nav { position: sticky; top: 0; height: 100vh; overflow-y: auto; } }
 .brand { font-weight: 700; font-size: 16px; padding: 0 8px; }
 nav li button { width: 100%; display: flex; align-items: center; gap: 9px; border: 0; padding: 7px 8px; text-align: left; }
 nav li span { flex: 1; overflow: hidden; text-overflow: ellipsis; }
@@ -39,6 +40,7 @@ nav li small { color: var(--muted); }
 nav [aria-current="true"] { background: var(--hover); font-weight: 600; }
 nav form { display: grid; gap: 8px; padding: 0 8px; }
 label { color: var(--muted); font-size: 12px; }
+.language { margin-top: auto; padding: 0 8px; }
 nav input, textarea { width: 100%; margin-top: 4px; font-size: 14px; color: var(--text); }
 textarea { resize: vertical; display: block; }
 .status { padding: 0 8px; font-size: 12px; color: var(--muted); }

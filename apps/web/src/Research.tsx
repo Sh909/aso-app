@@ -1,23 +1,24 @@
 import { type FormEvent, useCallback, useEffect, useState } from "react";
-import type { Factor } from "@aso/core";
-import { type App, type Evaluation, type GapRow, type ResearchItem, type ResearchProgress, type ResearchRow, call, countryName, message } from "./api.ts";
+import type { Factor, Text } from "@aso/core";
+import { type App, type Evaluation, type GapRow, type ResearchItem, type ResearchProgress, type ResearchRow, call, countryName, message, translated } from "./api.ts";
+import { dateLocale, t } from "./i18n.ts";
 
-const FACTORS: Record<Factor["key"], string> = {
-  strength: "Valoraciones acumuladas",
-  pace: "Ritmo de valoraciones",
-  titles: "Usan la palabra en el nombre",
-  quality: "Nota media",
-  activity: "Actualizadas hace poco",
+const FACTORS: Record<Factor["key"], Text> = {
+  strength: ["Valoraciones acumuladas", "Total ratings"],
+  pace: ["Ritmo de valoraciones", "Rating pace"],
+  titles: ["Usan la palabra en el nombre", "Use the keyword in their name"],
+  quality: ["Nota media", "Average score"],
+  activity: ["Actualizadas hace poco", "Recently updated"],
 };
-const ORIGINS = { seed: "inicial", hint: "autocompletado", title: "nombres de apps" };
-const NO_SIGNAL = "La App Store no la sugiere al escribirla: no hay señal para estimarla";
+const ORIGINS: Record<ResearchRow["origin"], Text> = { seed: ["inicial", "starting word"], hint: ["autocompletado", "autocomplete"], title: ["nombres de apps", "app names"] };
+const noSignal = () => t("La App Store no la sugiere al escribirla: no hay señal para estimarla", "The App Store does not suggest it as you type, so there is no signal to estimate from");
 
 function Scores({ evaluation, opportunity }: { evaluation: Evaluation | null; opportunity: number | null }) {
   if (!evaluation) return <><td className="num muted">—</td><td className="num muted">—</td><td className="num muted">—</td></>;
   return (
     <>
-      <td className="num"><strong>{opportunity ?? <span className="muted" title={NO_SIGNAL}>—</span>}</strong></td>
-      <td className="num">{evaluation.popularity === null ? <span className="muted" title={NO_SIGNAL}>sin señal</span> : <span title="Estimación a partir del autocompletado">{evaluation.popularitySource === "estimate" ? "≈" : ""}{evaluation.popularity}</span>}</td>
+      <td className="num"><strong>{opportunity ?? <span className="muted" title={noSignal()}>—</span>}</strong></td>
+      <td className="num">{evaluation.popularity === null ? <span className="muted" title={noSignal()}>{t("sin señal", "no signal")}</span> : <span title={t("Estimación a partir del autocompletado", "Estimated from autocomplete")}>{evaluation.popularitySource === "estimate" ? "≈" : ""}{evaluation.popularity}</span>}</td>
       <td className="num">{evaluation.difficulty}</td>
     </>
   );
@@ -26,7 +27,7 @@ function Scores({ evaluation, opportunity }: { evaluation: Evaluation | null; op
 function Track({ row, app, onTracked }: { row: { term: string; country: string; tracked: boolean }; app: App; onTracked: () => Promise<void> }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  if (row.tracked) return <span className="muted">✓ Seguida</span>;
+  if (row.tracked) return <span className="muted">✓ {t("Seguida", "Tracked")}</span>;
   return (
     <button disabled={busy} title={error} onClick={async () => {
       setBusy(true);
@@ -38,15 +39,15 @@ function Track({ row, app, onTracked }: { row: { term: string; country: string; 
       } finally {
         setBusy(false);
       }
-    }}>{error ? "⚠ Reintentar" : "Seguir"}</button>
+    }}>{error ? t("⚠ Reintentar", "⚠ Retry") : t("Seguir", "Track")}</button>
   );
 }
 
 const Heads = () => (
   <>
-    <th className="num" title="Mucha demanda y poca competencia">Oportunidad</th>
-    <th className="num" title="≈ estimada con el autocompletado de la App Store">Popularidad</th>
-    <th className="num" title="Fuerza de las diez primeras apps">Dificultad</th>
+    <th className="num" title={t("Mucha demanda y poca competencia", "High demand and low competition")}>{t("Oportunidad", "Opportunity")}</th>
+    <th className="num" title={t("≈ estimada con el autocompletado de la App Store", "≈ estimated from App Store autocomplete")}>{t("Popularidad", "Popularity")}</th>
+    <th className="num" title={t("Fuerza de las diez primeras apps", "Strength of the top ten apps")}>{t("Dificultad", "Difficulty")}</th>
   </>
 );
 
@@ -105,46 +106,46 @@ export function ResearchView({ app, storefronts, reloadApps }: { app: App; store
     <>
       <form className="card add" onSubmit={submit}>
         <div className="row">
-          <label className="grow">Palabra o frase de partida<input value={seed} onChange={(event) => setSeed(event.target.value)} placeholder="gastos" maxLength={100} required /></label>
-          <label>País<br /><select value={country} onChange={(event) => setCountry(event.target.value)}>{storefronts.map((code) => <option key={code} value={code}>{countryName(code)}</option>)}</select></label>
-          <button className="primary" disabled={running}>Investigar</button>
+          <label className="grow">{t("Palabra o frase de partida", "Starting word or phrase")}<input value={seed} onChange={(event) => setSeed(event.target.value)} placeholder={t("gastos", "budget")} maxLength={100} required /></label>
+          <label>{t("País", "Country")}<br /><select value={country} onChange={(event) => setCountry(event.target.value)}>{storefronts.map((code) => <option key={code} value={code}>{countryName(code)}</option>)}</select></label>
+          <button className="primary" disabled={running}>{t("Investigar", "Research")}</button>
         </div>
-        <p className="muted small">Busca hasta 20 variantes y las puntúa. Tarda unos minutos porque respeta el ritmo de Apple; puedes seguir usando la app.</p>
-        {running && progress && <div className="small" role="status">{progress.total === 0 ? "Buscando variantes…" : `Puntuando ${Math.min(progress.done + 1, progress.total)} de ${progress.total}`}<progress max={progress.total || 1} value={progress.done} /></div>}
-        {!running && progress?.message && <p className="error" role="alert">{progress.message}</p>}
+        <p className="muted small">{t("Busca hasta 20 variantes y las puntúa. Tarda unos minutos porque respeta el ritmo de Apple; puedes seguir usando la app.", "Finds up to 20 variants and scores them. It takes a few minutes to stay within Apple's rate limit; you can keep using the app.")}</p>
+        {running && progress && <div className="small" role="status">{progress.total === 0 ? t("Buscando variantes…", "Finding variants…") : t(`Puntuando ${Math.min(progress.done + 1, progress.total)} de ${progress.total}`, `Scoring ${Math.min(progress.done + 1, progress.total)} of ${progress.total}`)}<progress max={progress.total || 1} value={progress.done} /></div>}
+        {!running && progress?.message && <p className="error" role="alert">{translated(progress.message)}</p>}
         {error && <p className="error" role="alert">{error}</p>}
       </form>
       {current && (
         <div className="row filters">
-          <label>Investigación <select value={current.id} onChange={(event) => setChosen(Number(event.target.value))}>{items.map((item) => <option key={item.id} value={item.id}>{item.seed} · {countryName(item.country)} · {new Date(item.createdAt).toLocaleDateString("es-ES")}</option>)}</select></label>
-          <button className="danger" disabled={running && progress?.researchId === current.id} onClick={() => remove(current.id)}>Borrar</button>
+          <label>{t("Investigación", "Research")} <select value={current.id} onChange={(event) => setChosen(Number(event.target.value))}>{items.map((item) => <option key={item.id} value={item.id}>{item.seed} · {countryName(item.country)} · {new Date(item.createdAt).toLocaleDateString(dateLocale())}</option>)}</select></label>
+          <button className="danger" disabled={running && progress?.researchId === current.id} onClick={() => remove(current.id)}>{t("Borrar", "Delete")}</button>
         </div>
       )}
       {sorted.length > 0 && (
         <div className="card scroll">
           <table>
-            <thead><tr><th>Palabra</th><Heads /><th className="num">Tu puesto</th><th>Origen</th><th /></tr></thead>
+            <thead><tr><th>{t("Palabra", "Keyword")}</th><Heads /><th className="num">{t("Tu puesto", "Your rank")}</th><th>{t("Origen", "Source")}</th><th /></tr></thead>
             {sorted.map((row) => (
               <tbody key={row.id}>
                 <tr>
                   <td><button className="link" aria-expanded={open === row.id} onClick={() => setOpen(open === row.id ? null : row.id)}>{row.term}</button>
-                    {row.evaluation?.brand && <span className="tag warn" title="Parece el nombre de otra app. Usar marcas ajenas puede causar un rechazo.">⚠ posible marca</span>}
-                    {row.error && !row.evaluation && <span className="tag warn" title={row.error}>⚠ falló</span>}</td>
+                    {row.evaluation?.brand && <span className="tag warn" title={t("Parece el nombre de otra app. Usar marcas ajenas puede causar un rechazo.", "It looks like another app's name. Using other brands can get your app rejected.")}>⚠ {t("posible marca", "possible brand")}</span>}
+                    {row.error && !row.evaluation && <span className="tag warn" title={translated(row.error)}>⚠ {t("falló", "failed")}</span>}</td>
                   <Scores evaluation={row.evaluation} opportunity={row.opportunity} />
-                  <td className="num">{row.position ?? <span className="muted">{row.evaluation ? "fuera" : "—"}</span>}</td>
-                  <td className="muted">{ORIGINS[row.origin]}</td>
+                  <td className="num">{row.position ?? <span className="muted">{row.evaluation ? t("fuera", "not found") : "—"}</span>}</td>
+                  <td className="muted">{t(...ORIGINS[row.origin])}</td>
                   <td className="num"><Track row={row} app={app} onTracked={async () => { await Promise.all([loadRows(), reloadApps()]); }} /></td>
                 </tr>
                 {open === row.id && row.evaluation && (
-                  <tr><td colSpan={7}><p className="small muted">Por qué la dificultad es {row.evaluation.difficulty}, según las diez primeras apps:</p>
-                    <ul className="factors">{row.evaluation.factors.map((factor) => <li key={factor.key}><span>{FACTORS[factor.key]}</span><meter min={0} max={1} value={factor.value} aria-label={FACTORS[factor.key]} /><span className="num">{Math.round(factor.value * 100)}</span><span className="muted">pesa {Math.round(factor.weight * 100)} %</span></li>)}</ul></td></tr>
+                  <tr><td colSpan={7}><p className="small muted">{t(`Por qué la dificultad es ${row.evaluation.difficulty}, según las diez primeras apps:`, `Why the difficulty is ${row.evaluation.difficulty}, based on the top ten apps:`)}</p>
+                    <ul className="factors">{row.evaluation.factors.map((factor) => <li key={factor.key}><span>{t(...FACTORS[factor.key])}</span><meter min={0} max={1} value={factor.value} aria-label={t(...FACTORS[factor.key])} /><span className="num">{Math.round(factor.value * 100)}</span><span className="muted">{t(`pesa ${Math.round(factor.weight * 100)} %`, `${Math.round(factor.weight * 100)}% weight`)}</span></li>)}</ul></td></tr>
                 )}
               </tbody>
             ))}
           </table>
         </div>
       )}
-      {items.length === 0 && <p className="empty">Escribe una palabra relacionada con tu app para descubrir otras y saber cuáles merecen la pena.</p>}
+      {items.length === 0 && <p className="empty">{t("Escribe una palabra relacionada con tu app para descubrir otras y saber cuáles merecen la pena.", "Enter a word related to your app to discover others and see which are worth targeting.")}</p>}
     </>
   );
 }
@@ -166,18 +167,18 @@ export function GapsView({ app, apps, reloadApps }: { app: App; apps: App[]; rel
     }
   }, [app.id, rivalId]);
   useEffect(() => void load(), [load]);
-  if (!rival) return <p className="empty">Añade la app de un competidor con el formulario de la izquierda para compararla con {app.name}.</p>;
+  if (!rival) return <p className="empty">{t(`Añade la app de un competidor con el formulario de la izquierda para compararla con ${app.name}.`, `Add a competitor's app with the form on the left to compare it with ${app.name}.`)}</p>;
   return (
     <>
-      <div className="row filters"><label>Competidor <select value={rival.id} onChange={(event) => setChosen(Number(event.target.value))}>{others.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label></div>
-      <p className="muted small">Palabras en las que {rival.name} está entre los 50 primeros y por delante de ti. Sale de las búsquedas de los últimos 30 días: cuantas más palabras sigas o investigues, más completa será.</p>
+      <div className="row filters"><label>{t("Competidor", "Competitor")} <select value={rival.id} onChange={(event) => setChosen(Number(event.target.value))}>{others.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label></div>
+      <p className="muted small">{t(`Palabras en las que ${rival.name} está entre los 50 primeros y por delante de ti. Sale de las búsquedas de los últimos 30 días: cuantas más palabras sigas o investigues, más completa será.`, `Keywords where ${rival.name} is in the top 50 and ahead of you. Based on searches from the last 30 days: the more keywords you track or research, the more complete it gets.`)}</p>
       {error && <p className="error" role="alert">{error}</p>}
-      {rows?.length === 0 && <p className="empty">No hay ninguna con los datos actuales.</p>}
+      {rows?.length === 0 && <p className="empty">{t("No hay ninguna con los datos actuales.", "None with the current data.")}</p>}
       {rows && rows.length > 0 && (
         <div className="card scroll"><table>
-          <thead><tr><th>Palabra</th><th>País</th><th className="num">Su puesto</th><th className="num">Tu puesto</th><Heads /><th /></tr></thead>
+          <thead><tr><th>{t("Palabra", "Keyword")}</th><th>{t("País", "Country")}</th><th className="num">{t("Su puesto", "Their rank")}</th><th className="num">{t("Tu puesto", "Your rank")}</th><Heads /><th /></tr></thead>
           <tbody>{rows.map((row) => (
-            <tr key={row.id}><td>{row.term}{row.evaluation?.brand && <span className="tag warn">⚠ posible marca</span>}</td><td>{countryName(row.country)}</td><td className="num">{row.theirs}</td><td className="num">{row.mine ?? <span className="muted">fuera</span>}</td>
+            <tr key={row.id}><td>{row.term}{row.evaluation?.brand && <span className="tag warn">⚠ {t("posible marca", "possible brand")}</span>}</td><td>{countryName(row.country)}</td><td className="num">{row.theirs}</td><td className="num">{row.mine ?? <span className="muted">{t("fuera", "not found")}</span>}</td>
               <Scores evaluation={row.evaluation} opportunity={row.opportunity} />
               <td className="num"><Track row={row} app={app} onTracked={async () => { await Promise.all([load(), reloadApps()]); }} /></td></tr>
           ))}</tbody>

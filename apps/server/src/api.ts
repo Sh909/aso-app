@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { STOREFRONTS, fetchPublicListing, isStorefront, lookupApps, parseAppReference } from "@aso/apple";
 import { LOCALES, csvCell, normalizeTerm, parseTerms } from "@aso/core";
@@ -10,6 +10,7 @@ const MAX_NEW = 500;
 const fail = (status: 400 | 404 | 409, message: string): never => {
   throw new HTTPException(status, { message });
 };
+const wantsEnglish = (c: Context): boolean => c.req.query("lang") === "en";
 const toId = (value: string): number => {
   const id = Number(value);
   return Number.isSafeInteger(id) && id > 0 ? id : fail(400, "Identificador no válido");
@@ -150,7 +151,7 @@ export function createApi(store: Store, checker: Checker, researcher: Researcher
     return c.json(store.listings(appId)[locale]);
   });
   api.get("/api/apps/:id/changes", (c) => c.json(store.changes(ownApp(c.req.param("id")))));
-  api.get("/api/apps/:id/recommendations", (c) => c.json(store.recommendations(ownApp(c.req.param("id")))));
+  api.get("/api/apps/:id/recommendations", (c) => c.json(store.recommendations(ownApp(c.req.param("id")), wantsEnglish(c) ? "en" : "es")));
   api.post("/api/apps/:id/recommendations/dismiss", async (c) => {
     const { key } = (await c.req.json()) as { key?: unknown };
     if (typeof key !== "string" || !key || key.length > 500) return fail(400, "Falta la recomendación");
@@ -160,7 +161,7 @@ export function createApi(store: Store, checker: Checker, researcher: Researcher
 
   api.get("/api/apps/:id/export.csv", (c) => {
     const appId = ownApp(c.req.param("id"));
-    const lines = [["palabra", "pais", "fecha", "posicion", "resultados"].join(",")];
+    const lines = [(wantsEnglish(c) ? ["keyword", "country", "date", "rank", "results"] : ["palabra", "pais", "fecha", "posicion", "resultados"]).join(",")];
     for (const row of store.keywordRows(appId, 3650)) {
       for (const check of row.history) lines.push([row.term, row.country, check.day, check.position, check.depth].map(csvCell).join(","));
     }

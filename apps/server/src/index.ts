@@ -2,6 +2,7 @@ import { join, relative } from "node:path";
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { fetchStoreState } from "@aso/apple";
+import { say, systemLang } from "@aso/core";
 import { Hono } from "hono";
 import { createApi } from "./api.ts";
 import { Checker } from "./checker.ts";
@@ -23,4 +24,4 @@ if (process.env.ASO_DEMO) {
 app.route("/", createApi(store, new Checker(store, undefined, undefined, fetchStoreState), new Researcher(store)));
 app.use("/*", serveStatic({ root: relative(process.cwd(), join(import.meta.dirname, "../../web/dist")) }));
 
-serve({ fetch: app.fetch, port, hostname: "127.0.0.1" }, () => console.log(`ASO App lista en http://localhost:${port}`));
+serve({ fetch: app.fetch, port, hostname: "127.0.0.1" }, () => console.log(`${say(systemLang())("ASO App lista en", "ASO App is ready at")} http://localhost:${port}`));

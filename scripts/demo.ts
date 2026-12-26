@@ -2,7 +2,7 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import type { StoreState } from "@aso/apple";
-import { difficulty, localDay } from "@aso/core";
+import { difficulty, localDay, say, systemLang } from "@aso/core";
 
 const file = join(import.meta.dirname, "../data/demo.sqlite");
 for (const suffix of ["", "-wal", "-shm"]) rmSync(file + suffix, { force: true });
@@ -88,5 +88,5 @@ for (const word of words) {
   store.saveEvaluation(word.id, { popularity: WORDS[word.term]![2], popularitySource: "estimate", difficulty: score, factors, brand: false });
 }
 store.db.close();
-console.log("Demo con apps y datos inventados. No se conecta a Apple.");
+console.log(say(systemLang())("Demo con apps y datos inventados. No se conecta a Apple.", "Demo with made-up apps and data. It never contacts Apple."));
 await import("../apps/server/src/index.ts");
