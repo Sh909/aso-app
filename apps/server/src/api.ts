@@ -1,0 +1,122 @@
+import { Hono } from "hono";
+import { HTTPException } from "hono/http-exception";
+import { STOREFRONTS, isStorefront, lookupApps, parseAppReference } from "@aso/apple";
+import { csvCell, parseTerms } from "@aso/core";
+import type { Checker } from "./checker.ts";
+import type { Store } from "./store.ts";
+
+const MAX_NEW = 500;
+const fail = (status: 400 | 404 | 409, message: string): never => {
+  throw new HTTPException(status, { message });
+};
+const toId = (value: string): number => {
+  const id = Number(value);
+  return Number.isSafeInteger(id) && id > 0 ? id : fail(400, "Identificador no válido");
+};
+
+export function createApi(store: Store, checker: Checker, lookup: typeof lookupApps = lookupApps): Hono {
+  const api = new Hono();
+  const startCheck = (options: { appId?: number; force?: boolean }) => void checker.run(options);
+  const ownApp = (value: string): number => {
+    const id = toId(value);
+    return store.hasApp(id) ? id : fail(404, "Esa app no está en tu lista");
+  };
+
+  // El servidor es solo local: rechaza otras webs que intenten usarlo desde el navegador.
+  api.use(async (c, next) => {
+    const local = (host: string) => ["localhost", "127.0.0.1", "[::1]"].includes(host);
+    const origin = c.req.header("origin");
+    if (!local(new URL(c.req.url).hostname) || (origin && !(URL.canParse(origin) && local(new URL(origin).hostname)))) {
+      throw new HTTPException(403, { message: "Acceso permitido solo desde este equipo" });
+    }
+    await next();
+  });
+  api.onError((error, c) => {
+    if (error instanceof HTTPException) return c.json({ error: error.message }, error.status);
+    if (error instanceof SyntaxError) return c.json({ error: "Petición mal formada" }, 400);
+    console.error(error);
+    return c.json({ error: error.message }, 500);
+  });
+
+  api.get("/api/storefronts", (c) => c.json(STOREFRONTS));
+  api.get("/api/apps", (c) => c.json(store.apps()));
+
+  api.post("/api/apps", async (c) => {
+    const body = (await c.req.json()) as { reference?: unknown; country?: unknown };
+    const parsed = parseAppReference(String(body.reference ?? "")) ?? fail(400, "Pega un enlace de apps.apple.com o el número de la app");
+    const country = parsed.country ?? String(body.country ?? "es");
+    if (!isStorefront(country)) fail(400, `País desconocido: ${country}`);
+    const [app] = await lookup([parsed.id], country);
+    if (!app) return fail(404, `No encuentro esa app en la tienda ${country.toUpperCase()}`);
+    store.addApp(app, country);
+    return c.json(app, 201);
+  });
+
+  api.delete("/api/apps/:id", (c) => {
+    store.removeApp(ownApp(c.req.param("id")));
+    return c.body(null, 204);
+  });
+
+  api.get("/api/apps/:id/keywords", (c) => c.json(store.keywordRows(ownApp(c.req.param("id")))));
+
+  api.post("/api/apps/:id/keywords", async (c) => {
+    const appId = ownApp(c.req.param("id"));
+    const body = (await c.req.json()) as { terms?: unknown; countries?: unknown };
+    const terms = parseTerms(String(body.terms ?? ""));
+    const countries = Array.isArray(body.countries) ? [...new Set(body.countries.map(String))] : [];
+    if (terms.length === 0) fail(400, "Escribe al menos una palabra clave");
+    if (terms.some((term) => term.length > 100)) fail(400, "Cada palabra clave admite 100 caracteres como máximo");
+    if (countries.length === 0 || !countries.every(isStorefront)) fail(400, "Elige al menos un país válido");
+    if (terms.length * countries.length > MAX_NEW) fail(400, `Máximo ${MAX_NEW} combinaciones de palabra y país por envío`);
+    const added = store.track(appId, terms, countries);
+    startCheck({ appId });
+    return c.json({ added }, 201);
+  });
+
+  api.delete("/api/apps/:id/keywords/:keyword", (c) => {
+    if (!store.untrack(ownApp(c.req.param("id")), toId(c.req.param("keyword")))) fail(404, "No sigues esa palabra");
+    return c.body(null, 204);
+  });
+
+  api.get("/api/keywords/:id/top", async (c) => {
+    const keyword = store.keyword(toId(c.req.param("id"))) ?? fail(404, "Palabra no encontrada");
+    const results = store.latestResults(keyword.id);
+    if (!results) return c.json({ apps: [], source: null });
+    const ids = results.ids.slice(0, 10);
+    let info = store.appInfo(ids, keyword.country);
+    const missing = ids.filter((id) => !info.has(id));
+    if (missing.length > 0) {
+      try {
+        store.saveAppInfo(await lookup(missing, keyword.country), keyword.country);
+        info = store.appInfo(ids, keyword.country);
+      } catch (error) {
+        console.error("No se pudieron completar los nombres:", error);
+      }
+    }
+    return c.json({ source: results.source, checkedAt: results.checkedAt, apps: ids.map((id, i) => ({ position: i + 1, id, name: info.get(id)?.name ?? null, icon: info.get(id)?.icon ?? null, seller: info.get(id)?.seller ?? null, rating: info.get(id)?.rating ?? null, ratingCount: info.get(id)?.ratingCount ?? null })) });
+  });
+
+  api.get("/api/check", (c) => c.json(checker.progress));
+  api.post("/api/check", async (c) => {
+    const body = (await c.req.json()) as { appId?: unknown; force?: unknown };
+    if (checker.progress.running) fail(409, "Ya hay una comprobación en marcha");
+    startCheck({ ...(body.appId === undefined ? {} : { appId: ownApp(String(body.appId)) }), force: body.force === true });
+    return c.json(checker.progress, 202);
+  });
+
+  api.get("/api/apps/:id/export.csv", (c) => {
+    const appId = ownApp(c.req.param("id"));
+    const lines = [["palabra", "pais", "fecha", "posicion", "resultados"].join(",")];
+    for (const row of store.keywordRows(appId, 3650)) {
+      for (const check of row.history) lines.push([row.term, row.country, check.day, check.position, check.depth].map(csvCell).join(","));
+    }
+    // El BOM hace que Excel lea bien los acentos.
+    return c.body(`\uFEFF${lines.join("\r\n")}\r\n`, 200, {
+      "Content-Type": "text/csv; charset=utf-8",
+      "Content-Disposition": `attachment; filename="aso-${appId}.csv"`,
+    });
+  });
+
+  api.all("/api/*", (c) => c.json({ error: "Ruta no encontrada" }, 404));
+  return api;
+}

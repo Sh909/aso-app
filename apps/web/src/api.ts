@@ -1,0 +1,27 @@
+import type { Change, DayCheck } from "@aso/core";
+
+export interface App { id: number; name: string; seller: string | null; icon: string | null; country: string; rating: number | null; ratingCount: number | null; keywordCount: number }
+export interface Keyword {
+  id: number; term: string; country: string; error: string | null; history: DayCheck[];
+  latest: (DayCheck & { source: "appstore" | "itunes"; checkedAt: string }) | null;
+  change1: Change; change7: Change; change30: Change;
+}
+export interface Progress { running: boolean; total: number; done: number; failed: number; message: string | null }
+export interface Top { source: string | null; checkedAt?: string; apps: { position: number; id: number; name: string | null; icon: string | null; seller: string | null; rating: number | null; ratingCount: number | null }[] }
+
+export async function call<T>(path: string, method = "GET", body?: unknown): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`/api${path}`, { method, ...(body === undefined ? {} : { body: JSON.stringify(body), headers: { "Content-Type": "application/json" } }) });
+  } catch {
+    throw new Error("No hay conexión con el servidor local. ¿Sigue en marcha?");
+  }
+  if (response.status === 204) return undefined as T;
+  const json: unknown = await response.json().catch(() => null);
+  if (!response.ok) throw new Error((json as { error?: string } | null)?.error ?? `Error ${response.status}`);
+  return json as T;
+}
+
+const names = new Intl.DisplayNames("es", { type: "region" });
+export const countryName = (code: string): string => (code === "xk" ? "Kosovo" : (names.of(code.toUpperCase()) ?? code));
+export const formatDay = (day: string): string => new Date(`${day}T12:00:00`).toLocaleDateString("es-ES", { day: "numeric", month: "short" });

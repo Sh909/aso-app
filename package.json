@@ -1,0 +1,36 @@
+{
+  "name": "aso-app",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Herramienta local de ASO para la App Store",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "start": "npm run build && node apps/server/src/index.ts",
+    "dev": "node --watch apps/server/src/index.ts",
+    "dev:web": "npm run dev -w @aso/web",
+    "build": "npm run build -w @aso/web",
+    "check": "node apps/server/src/daily.ts",
+    "schedule:install": "node scripts/schedule.ts install",
+    "schedule:remove": "node scripts/schedule.ts remove",
+    "validate": "node scripts/validate-sources.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}
