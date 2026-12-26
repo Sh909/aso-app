@@ -1,6 +1,6 @@
 # Plan: herramienta de ASO para la App Store
 
-Fecha: 26-12-2026. Estado: fase 1 construida; fase 0 pendiente solo del contraste con un iPhone. Proyecto personal, de código abierto con licencia MIT.
+Fecha: 26-12-2026. Estado: fases 1 y 2 construidas; la popularidad es estimada hasta conectar Apple Ads. Fase 0 pendiente solo del contraste con un iPhone. Proyecto personal, de código abierto con licencia MIT.
 
 ## 1. Qué vamos a construir
 
@@ -130,7 +130,7 @@ Comparar las fuentes con 30 palabras en 3 países y contrastar una muestra con t
 Añadir apps por enlace, palabras y países; búsqueda con control de velocidad; historial; tarea diaria; tabla con cambios a 1, 7 y 30 días; exportar CSV.
 **Hecho cuando:** funciona 7 días seguidos sola y un fallo de red nunca aparece como caída de posición.
 
-### Fase 2. Investigar
+### Fase 2. Investigar (construida, con popularidad estimada)
 Sugerencias de palabras, dificultad, oportunidad, popularidad (Apple o estimada), detección de marcas, competidores y palabras que ellos tienen y tú no.
 **Hecho cuando:** de una palabra inicial sale una lista ordenada y explicada.
 

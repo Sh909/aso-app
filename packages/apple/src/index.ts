@@ -2,3 +2,4 @@ export * from "./gate.ts";
 export * from "./lookup.ts";
 export * from "./search.ts";
 export * from "./storefronts.ts";
+export * from "./hints.ts";

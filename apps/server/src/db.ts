@@ -49,6 +49,38 @@ const MIGRATIONS = [
   CREATE INDEX searches_by_keyword ON searches (keyword_id, day);
   CREATE TABLE locks (name TEXT PRIMARY KEY, owner TEXT NOT NULL, expires_at INTEGER NOT NULL);
   `,
+  `
+  -- Respuestas del autocompletado, para no repetir prefijos entre palabras.
+  CREATE TABLE hints (
+    country TEXT NOT NULL,
+    prefix TEXT NOT NULL,
+    day TEXT NOT NULL,
+    terms TEXT NOT NULL,
+    PRIMARY KEY (country, prefix)
+  );
+  CREATE TABLE evaluations (
+    keyword_id INTEGER PRIMARY KEY REFERENCES keywords(id),
+    day TEXT NOT NULL,
+    popularity INTEGER,
+    popularity_source TEXT NOT NULL CHECK (popularity_source IN ('estimate', 'apple')),
+    difficulty INTEGER NOT NULL,
+    factors TEXT NOT NULL,
+    brand INTEGER NOT NULL
+  );
+  CREATE TABLE research (
+    id INTEGER PRIMARY KEY,
+    seed TEXT NOT NULL,
+    country TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE research_keywords (
+    research_id INTEGER NOT NULL REFERENCES research(id) ON DELETE CASCADE,
+    keyword_id INTEGER NOT NULL REFERENCES keywords(id),
+    origin TEXT NOT NULL CHECK (origin IN ('seed', 'hint', 'title')),
+    error TEXT,
+    PRIMARY KEY (research_id, keyword_id)
+  );
+  `,
 ];
 
 export function openDb(path: string = DEFAULT_DB): DatabaseSync {

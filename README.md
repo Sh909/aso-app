@@ -2,13 +2,15 @@
 
 Herramienta local y gratuita para seguir y mejorar la visibilidad de apps en la App Store. Se ejecuta en tu Mac: sin cuentas, sin servidor externo y sin telemetría.
 
-**Estado:** fase 1 (rastreo). El resto está en [PLAN.md](PLAN.md).
+**Estado:** fases 1 (rastreo) y 2 (investigación de palabras). El resto está en [PLAN.md](PLAN.md).
 
 ## Qué hace
 
 - Sigue el puesto de tus apps, o de un competidor, por palabra clave y país en la búsqueda de iPhone.
 - Muestra el cambio a 1, 7 y 30 días y una gráfica de hasta 90 días.
 - Enseña las diez primeras apps de cada búsqueda.
+- **Investiga palabras:** a partir de una, encuentra hasta 20 variantes y las ordena por oportunidad, con popularidad estimada y dificultad explicada.
+- **Compara con competidores:** en qué palabras van por delante de ti.
 - Se actualiza sola cada día y exporta el historial a CSV.
 
 ## Uso
@@ -37,6 +39,8 @@ Cada ejecución solo consulta lo que aún falte ese día, así que se recupera d
 - **—**: no hay un dato cercano con el que comparar.
 - **respaldo**: la fuente principal falló y se usó la iTunes Search API, que ordena distinto. No entra en los cambios ni en la gráfica.
 - **⚠ falló**: el último intento dio error. Se conserva el dato anterior.
+- **≈**: popularidad estimada con el autocompletado, no la oficial de Apple. [Cómo se calcula cada puntuación](docs/puntuaciones.md).
+- **sin señal**: Apple no sugiere esa palabra, así que no se estima.
 - Los huecos de la gráfica son días sin medir o fuera de los resultados.
 
 Los datos se guardan en `data/aso.sqlite`. La variable `ASO_DB` permite usar otra ruta y `PORT`, otro puerto.

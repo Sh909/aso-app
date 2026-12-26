@@ -1,8 +1,9 @@
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { STOREFRONTS, isStorefront, lookupApps, parseAppReference } from "@aso/apple";
-import { csvCell, parseTerms } from "@aso/core";
+import { csvCell, normalizeTerm, parseTerms } from "@aso/core";
 import type { Checker } from "./checker.ts";
+import type { Researcher } from "./researcher.ts";
 import type { Store } from "./store.ts";
 
 const MAX_NEW = 500;
@@ -14,7 +15,7 @@ const toId = (value: string): number => {
   return Number.isSafeInteger(id) && id > 0 ? id : fail(400, "Identificador no válido");
 };
 
-export function createApi(store: Store, checker: Checker, lookup: typeof lookupApps = lookupApps): Hono {
+export function createApi(store: Store, checker: Checker, researcher: Researcher, lookup: typeof lookupApps = lookupApps): Hono {
   const api = new Hono();
   const startCheck = (options: { appId?: number; force?: boolean }) => void checker.run(options);
   const ownApp = (value: string): number => {
@@ -99,10 +100,31 @@ export function createApi(store: Store, checker: Checker, lookup: typeof lookupA
   api.get("/api/check", (c) => c.json(checker.progress));
   api.post("/api/check", async (c) => {
     const body = (await c.req.json()) as { appId?: unknown; force?: unknown };
-    if (checker.progress.running) fail(409, "Ya hay una comprobación en marcha");
+    if (checker.progress.running || researcher.progress.running) fail(409, "Ya hay una consulta a Apple en marcha");
     startCheck({ ...(body.appId === undefined ? {} : { appId: ownApp(String(body.appId)) }), force: body.force === true });
     return c.json(checker.progress, 202);
   });
+
+  api.get("/api/research", (c) => c.json({ items: store.researches(), progress: researcher.progress }));
+  api.post("/api/research", async (c) => {
+    const body = (await c.req.json()) as { seed?: unknown; country?: unknown };
+    const seed = normalizeTerm(String(body.seed ?? ""));
+    const country = String(body.country ?? "");
+    if (!seed || seed.length > 100) fail(400, "Escribe una palabra o frase de hasta 100 caracteres");
+    if (!isStorefront(country)) fail(400, "Elige un país válido");
+    const started = researcher.start(seed, country) ?? fail(409, "Ya hay una consulta a Apple en marcha. Espera a que termine");
+    // Las palabras que se hayan empezado a seguir mientras tanto se comprueban al acabar.
+    void started.finished.then(() => checker.run());
+    return c.json({ id: started.id }, 202);
+  });
+  api.get("/api/research/:id", (c) => c.json(store.researchRows(toId(c.req.param("id")), ownApp(c.req.query("app") ?? ""))));
+  api.delete("/api/research/:id", (c) => {
+    const id = toId(c.req.param("id"));
+    if (researcher.progress.running && researcher.progress.researchId === id) fail(409, "Espera a que termine para borrarla");
+    if (!store.removeResearch(id)) fail(404, "Investigación no encontrada");
+    return c.body(null, 204);
+  });
+  api.get("/api/apps/:id/gaps", (c) => c.json(store.gaps(ownApp(c.req.param("id")), ownApp(c.req.query("competitor") ?? ""))));
 
   api.get("/api/apps/:id/export.csv", (c) => {
     const appId = ownApp(c.req.param("id"));

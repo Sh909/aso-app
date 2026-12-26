@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { AppInfo, SearchResult, Source } from "@aso/apple";
-import { type Change, type DayCheck, addDays, changeSince, localDay } from "@aso/core";
+import { type Change, type DayCheck, type Factor, addDays, changeSince, localDay, opportunity } from "@aso/core";
 
 export interface Keyword { id: number; term: string; country: string }
 export interface AppRow extends AppInfo { country: string; keywordCount: number }
@@ -12,6 +12,15 @@ export interface KeywordRow extends Keyword {
   change1: Change; change7: Change; change30: Change;
   history: DayCheck[];
 }
+export type Origin = "seed" | "hint" | "title";
+export interface Evaluation { popularity: number | null; popularitySource: "estimate" | "apple"; difficulty: number; factors: Factor[]; brand: boolean }
+export interface Research { id: number; seed: string; country: string; createdAt: string }
+export interface ResearchRow extends Keyword {
+  origin: Origin; error: string | null; evaluation: Evaluation | null;
+  opportunity: number | null; position: number | null; tracked: boolean;
+}
+export interface GapRow extends Keyword { mine: number | null; theirs: number; tracked: boolean; evaluation: Evaluation | null; opportunity: number | null }
+interface EvaluationColumns { popularity: number | null; popularity_source: "estimate" | "apple"; difficulty: number | null; factors: string; brand: number }
 interface SearchRow { keyword_id: number; day: string; checked_at: string; source: Source; result_ids: string }
 
 export class Store {
@@ -162,6 +171,106 @@ export class Store {
       SELECT source, checked_at, result_ids FROM searches WHERE keyword_id = ? AND status = 'ok'
       ORDER BY day DESC, source = 'appstore' DESC, id DESC LIMIT 1`).get(keywordId) as unknown as SearchRow | undefined;
     return row ? { ids: JSON.parse(row.result_ids) as number[], source: row.source, checkedAt: row.checked_at } : null;
+  }
+
+  addKeyword(term: string, country: string): Keyword {
+    this.db.prepare("INSERT INTO keywords (term, country) VALUES (?, ?) ON CONFLICT DO NOTHING").run(term, country);
+    return this.db.prepare("SELECT id, term, country FROM keywords WHERE term = ? AND country = ?").get(term, country) as unknown as Keyword;
+  }
+
+  /** Resultados de hoy de la fuente principal, si ya se han consultado. */
+  todayResults(keywordId: number): number[] | null {
+    const row = this.db.prepare(`
+      SELECT result_ids FROM searches WHERE keyword_id = ? AND day = ? AND status = 'ok' AND source = 'appstore'
+      ORDER BY id DESC LIMIT 1`).get(keywordId, localDay(this.now())) as { result_ids: string } | undefined;
+    return row ? (JSON.parse(row.result_ids) as number[]) : null;
+  }
+
+  hints(prefix: string, country: string, maxAgeDays: number): string[] | null {
+    const row = this.db.prepare("SELECT terms FROM hints WHERE country = ? AND prefix = ? AND day > ?")
+      .get(country, prefix, addDays(localDay(this.now()), -maxAgeDays)) as { terms: string } | undefined;
+    return row ? (JSON.parse(row.terms) as string[]) : null;
+  }
+
+  saveHints(prefix: string, country: string, terms: string[]): void {
+    this.db.prepare(`INSERT INTO hints (country, prefix, day, terms) VALUES (?, ?, ?, ?)
+      ON CONFLICT (country, prefix) DO UPDATE SET day = excluded.day, terms = excluded.terms`)
+      .run(country, prefix, localDay(this.now()), JSON.stringify(terms));
+  }
+
+  hasFreshEvaluation(keywordId: number, maxAgeDays: number): boolean {
+    return this.db.prepare("SELECT 1 FROM evaluations WHERE keyword_id = ? AND day > ?")
+      .get(keywordId, addDays(localDay(this.now()), -maxAgeDays)) !== undefined;
+  }
+
+  saveEvaluation(keywordId: number, value: Evaluation): void {
+    this.db.prepare(`
+      INSERT INTO evaluations (keyword_id, day, popularity, popularity_source, difficulty, factors, brand) VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (keyword_id) DO UPDATE SET day = excluded.day, popularity = excluded.popularity, popularity_source = excluded.popularity_source,
+        difficulty = excluded.difficulty, factors = excluded.factors, brand = excluded.brand`)
+      .run(keywordId, localDay(this.now()), value.popularity, value.popularitySource, value.difficulty, JSON.stringify(value.factors), value.brand ? 1 : 0);
+  }
+
+  createResearch(seed: string, country: string): number {
+    return Number(this.db.prepare("INSERT INTO research (seed, country, created_at) VALUES (?, ?, ?)").run(seed, country, this.now().toISOString()).lastInsertRowid);
+  }
+
+  addResearchKeyword(researchId: number, keywordId: number, origin: Origin): void {
+    this.db.prepare("INSERT INTO research_keywords (research_id, keyword_id, origin) VALUES (?, ?, ?) ON CONFLICT DO NOTHING").run(researchId, keywordId, origin);
+  }
+
+  setResearchError(researchId: number, keywordId: number, error: string): void {
+    this.db.prepare("UPDATE research_keywords SET error = ? WHERE research_id = ? AND keyword_id = ?").run(error, researchId, keywordId);
+  }
+
+  removeResearch(id: number): boolean {
+    return this.db.prepare("DELETE FROM research WHERE id = ?").run(id).changes > 0;
+  }
+
+  researches(): Research[] {
+    return this.db.prepare("SELECT id, seed, country, created_at AS createdAt FROM research ORDER BY id DESC").all() as unknown as Research[];
+  }
+
+  #evaluation(row: EvaluationColumns): Evaluation | null {
+    if (row.difficulty === null) return null;
+    return { popularity: row.popularity, popularitySource: row.popularity_source, difficulty: row.difficulty, factors: JSON.parse(row.factors) as Factor[], brand: row.brand === 1 };
+  }
+
+  researchRows(id: number, appId: number): ResearchRow[] {
+    const rows = this.db.prepare(`
+      SELECT keywords.id, term, country, origin, error, popularity, popularity_source, difficulty, factors, brand,
+        EXISTS (SELECT 1 FROM tracked WHERE app_id = ? AND tracked.keyword_id = keywords.id) AS tracked
+      FROM research_keywords JOIN keywords ON keywords.id = research_keywords.keyword_id
+      LEFT JOIN evaluations ON evaluations.keyword_id = keywords.id
+      WHERE research_id = ? ORDER BY research_keywords.rowid`).all(appId, id) as unknown as (Keyword & EvaluationColumns & { origin: Origin; error: string | null; tracked: number })[];
+    return rows.map((row) => {
+      const evaluation = this.#evaluation(row);
+      const index = this.latestResults(row.id)?.ids.indexOf(appId) ?? -1;
+      const position = index === -1 ? null : index + 1;
+      return {
+        id: row.id, term: row.term, country: row.country, origin: row.origin, error: row.error, tracked: row.tracked === 1, evaluation, position,
+        opportunity: evaluation && opportunity(evaluation.popularity, evaluation.difficulty, position),
+      };
+    });
+  }
+
+  /** Palabras ya consultadas en las que el competidor está entre los 50 primeros y por delante. No gasta peticiones. */
+  gaps(appId: number, competitorId: number, maxAgeDays = 30): GapRow[] {
+    const rows = this.db.prepare(`
+      SELECT keywords.id, term, country, result_ids, popularity, popularity_source, difficulty, factors, brand,
+        EXISTS (SELECT 1 FROM tracked WHERE app_id = ? AND tracked.keyword_id = keywords.id) AS tracked
+      FROM searches JOIN keywords ON keywords.id = searches.keyword_id
+      LEFT JOIN evaluations ON evaluations.keyword_id = keywords.id
+      WHERE searches.id IN (SELECT max(id) FROM searches WHERE status = 'ok' AND source = 'appstore' AND day > ? GROUP BY keyword_id)`)
+      .all(appId, addDays(localDay(this.now()), -maxAgeDays)) as unknown as (Keyword & EvaluationColumns & { result_ids: string; tracked: number })[];
+    return rows.flatMap((row) => {
+      const ids = JSON.parse(row.result_ids) as number[];
+      const theirs = ids.indexOf(competitorId) + 1;
+      const mine = ids.indexOf(appId) + 1 || null;
+      if (theirs === 0 || theirs > 50 || (mine !== null && mine < theirs)) return [];
+      const evaluation = this.#evaluation(row);
+      return [{ id: row.id, term: row.term, country: row.country, mine, theirs, tracked: row.tracked === 1, evaluation, opportunity: evaluation && opportunity(evaluation.popularity, evaluation.difficulty, mine) }];
+    }).sort((a, b) => (b.opportunity ?? -1) - (a.opportunity ?? -1) || a.theirs - b.theirs);
   }
 
   /** Cerrojo entre procesos: el servidor y la tarea diaria no deben consultar a Apple a la vez. */

@@ -1,4 +1,4 @@
-import type { Change, DayCheck } from "@aso/core";
+import type { Change, DayCheck, Factor } from "@aso/core";
 
 export interface App { id: number; name: string; seller: string | null; icon: string | null; country: string; rating: number | null; ratingCount: number | null; keywordCount: number }
 export interface Keyword {
@@ -8,6 +8,14 @@ export interface Keyword {
 }
 export interface Progress { running: boolean; total: number; done: number; failed: number; message: string | null }
 export interface Top { source: string | null; checkedAt?: string; apps: { position: number; id: number; name: string | null; icon: string | null; seller: string | null; rating: number | null; ratingCount: number | null }[] }
+
+export interface Evaluation { popularity: number | null; popularitySource: "estimate" | "apple"; difficulty: number; factors: Factor[]; brand: boolean }
+export interface ResearchItem { id: number; seed: string; country: string; createdAt: string }
+export interface ResearchProgress extends Progress { researchId: number | null }
+export interface ResearchRow { id: number; term: string; country: string; origin: "seed" | "hint" | "title"; error: string | null; evaluation: Evaluation | null; opportunity: number | null; position: number | null; tracked: boolean }
+export interface GapRow { id: number; term: string; country: string; mine: number | null; theirs: number; tracked: boolean; evaluation: Evaluation | null; opportunity: number | null }
+
+export const message = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 export async function call<T>(path: string, method = "GET", body?: unknown): Promise<T> {
   let response: Response;

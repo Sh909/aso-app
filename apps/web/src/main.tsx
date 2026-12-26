@@ -1,11 +1,10 @@
 import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { type Change, addDays, localDay } from "@aso/core";
-import { type App, type Keyword, type Progress, type Top, call, countryName, formatDay } from "./api.ts";
+import { type App, type Keyword, type Progress, type Top, call, countryName, formatDay, message } from "./api.ts";
 import { RankChart } from "./Chart.tsx";
+import { GapsView, ResearchView } from "./Research.tsx";
 import "./style.css";
-
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 function ChangeCell({ change }: { change: Change }) {
   switch (change.kind) {
@@ -126,7 +125,8 @@ function AddKeywords({ app, storefronts, onAdded }: { app: App; storefronts: str
   );
 }
 
-function AppView({ app, storefronts, progress, startCheck, reloadApps }: { app: App; storefronts: string[]; progress: Progress; startCheck: (body: object) => Promise<void>; reloadApps: () => Promise<void> }) {
+function AppView({ app, apps, storefronts, progress, startCheck, reloadApps }: { app: App; apps: App[]; storefronts: string[]; progress: Progress; startCheck: (body: object) => Promise<void>; reloadApps: () => Promise<void> }) {
+  const [tab, setTab] = useState<"track" | "research" | "gaps">("track");
   const [rows, setRows] = useState<Keyword[] | null>(null);
   const [error, setError] = useState("");
   const [country, setCountry] = useState("");
@@ -141,7 +141,7 @@ function AppView({ app, storefronts, progress, startCheck, reloadApps }: { app: 
       setError(message(reason));
     }
   }, [app.id]);
-  useEffect(() => void load(), [load, progress.done, progress.running]);
+  useEffect(() => void load(), [load, tab, progress.done, progress.running]);
 
   const act = async (work: () => Promise<unknown>) => {
     try {
@@ -167,6 +167,12 @@ function AppView({ app, storefronts, progress, startCheck, reloadApps }: { app: 
         <a className="button" href={`/api/apps/${app.id}/export.csv`}>Exportar CSV</a>
         <button className="danger" onClick={() => confirm(`¿Quitar ${app.name} de la lista? El historial de búsquedas se conserva.`) && act(() => call(`/apps/${app.id}`, "DELETE"))}>Quitar</button>
       </header>
+      <div className="tabs" role="group" aria-label="Secciones">
+        {([["track", "Seguimiento"], ["research", "Investigar"], ["gaps", "Competidores"]] as const).map(([key, label]) => <button key={key} aria-pressed={tab === key} onClick={() => setTab(key)}>{label}</button>)}
+      </div>
+      {tab === "research" && <ResearchView app={app} storefronts={storefronts} reloadApps={reloadApps} />}
+      {tab === "gaps" && <GapsView app={app} apps={apps} reloadApps={reloadApps} />}
+      {tab === "track" && <>
       <AddKeywords app={app} storefronts={storefronts} onAdded={async () => { await startCheck({}).catch(() => undefined); await Promise.all([load(), reloadApps()]); }} />
       {error && <p className="error" role="alert">{error}</p>}
       {rows?.length === 0 && <p className="empty">Añade las primeras palabras clave para empezar a medir.</p>}
@@ -197,6 +203,7 @@ function AppView({ app, storefronts, progress, startCheck, reloadApps }: { app: 
           </div>
         </>
       )}
+      </>}
     </>
   );
 }
@@ -277,7 +284,7 @@ function Root() {
         </div>
       </nav>
       <main>
-        {app && <AppView key={app.id} app={app} storefronts={storefronts} progress={progress} startCheck={startCheck} reloadApps={loadApps} />}
+        {app && <AppView key={app.id} app={app} apps={apps ?? []} storefronts={storefronts} progress={progress} startCheck={startCheck} reloadApps={loadApps} />}
         {apps?.length === 0 && <div className="welcome"><h1>Empieza por añadir una app</h1><p>Pega a la izquierda su enlace de la App Store. Puede ser tuya o de un competidor.</p></div>}
       </main>
     </div>

@@ -5,10 +5,10 @@ import type { Store } from "./store.ts";
 type Search = (term: string, country: string) => Promise<SearchResult>;
 export interface Progress { running: boolean; total: number; done: number; failed: number; message: string | null }
 
-const LOCK = "check";
+export const LOCK = "check";
 /** Mayor que lo que puede tardar una palabra (dos peticiones con su espera). */
-const LOCK_TTL_MS = 3 * 60_000;
-const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+export const LOCK_TTL_MS = 3 * 60_000;
+export const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 export class Checker {
   progress: Progress = { running: false, total: 0, done: 0, failed: 0, message: null };

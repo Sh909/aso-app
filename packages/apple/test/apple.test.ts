@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AppleHttpError, Gate, PAUSE_MS, RateLimitedError, parseAppReference, parseAppStoreSearch, parseItunesSearch, parseWebSearch, storefrontHeader } from "../src/index.ts";
+import { AppleHttpError, Gate, PAUSE_MS, RateLimitedError, parseAppReference, parseAppStoreSearch, parseHints, parseItunesSearch, parseWebSearch, storefrontHeader } from "../src/index.ts";
 
 function fakeClock() {
   let time = 1_000_000;
@@ -44,6 +44,12 @@ describe("lectura de respuestas", () => {
     expect(() => parseAppStoreSearch('{"pageData":{"bubbles":[{"name":"otra"}]}}')).toThrow();
     expect(() => parseAppStoreSearch('{"pageData":{"bubbles":[{"name":"software","results":[{}]}]}}')).toThrow();
     expect(parseAppStoreSearch('{"pageData":{"bubbles":[]}}').ids).toEqual([]);
+  });
+  it("autocompletado: descodifica y distingue vacío de formato roto", () => {
+    const xml = (items: string) => `<dict><key>title</key><string>S</string><key>hints</key><array>${items}</array></dict>`;
+    expect(parseHints(xml("<dict><key>term</key>\n<string>q&amp;a &#241;</string><key>url</key><string>x</string></dict>"))).toEqual(["q&a ñ"]);
+    expect(parseHints(xml(""))).toEqual([]);
+    expect(() => parseHints("<html>error</html>")).toThrow();
   });
   it("iTunes", () => {
     expect(parseItunesSearch('{"results":[{"trackId":5,"trackName":"A"}]}').ids).toEqual([5]);

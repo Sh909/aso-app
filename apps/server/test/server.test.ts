@@ -6,9 +6,10 @@ import { RateLimitedError, type SearchResult, type Source } from "@aso/apple";
 import { createApi } from "../src/api.ts";
 import { Checker } from "../src/checker.ts";
 import { openDb } from "../src/db.ts";
+import { type AppleSources, Researcher } from "../src/researcher.ts";
 import { Store } from "../src/store.ts";
 
-const info = (id: number) => ({ id, name: `App ${id}`, seller: null, icon: null, rating: null, ratingCount: null });
+const info = (id: number) => ({ id, name: `App ${id}`, seller: null, icon: null, rating: null, ratingCount: null, releasedAt: null, updatedAt: null });
 const found = (ids: number[], source: Source = "appstore"): SearchResult => ({ source, ids, apps: [] });
 const down = async (): Promise<SearchResult> => { throw new Error("sin red"); };
 
@@ -20,6 +21,20 @@ beforeEach(() => {
   store.addApp(info(1), "es");
   store.track(1, ["gastos"], ["es"]);
 });
+/** Autocompletado de mentira: sugiere una palabra cuando se han escrito al menos `letters` letras. */
+const fakeApple = (known: Record<string, number> = { gastos: 3 }, over: Partial<AppleSources> = {}): AppleSources & { prefixes: string[] } => {
+  const prefixes: string[] = [];
+  return {
+    prefixes,
+    search: async () => found([5, 6, 1]),
+    lookup: async (ids) => ids.map(info),
+    hints: async (prefix) => {
+      prefixes.push(prefix);
+      return Object.keys(known).filter((term) => term.startsWith(prefix) && [...prefix].length >= known[term]!);
+    },
+    ...over,
+  };
+};
 const nextDay = (days = 1) => void now.setDate(now.getDate() + days);
 const row = () => store.keywordRows(1)[0]!;
 
@@ -90,6 +105,53 @@ describe("Checker", () => {
   });
 });
 
+describe("Researcher", () => {
+  const research = async (apple: AppleSources, seed = "gastos") => {
+    const researcher = new Researcher(store, apple);
+    const started = researcher.start(seed, "es")!;
+    await started.finished;
+    return { researcher, rows: store.researchRows(started.id, 1) };
+  };
+  it("reúne candidatas, las puntúa y sitúa la app", async () => {
+    const { researcher, rows } = await research(fakeApple({ gastos: 3, "gastos casa": 6, "nekoin: gastos": 2 }));
+    expect(rows.map((r) => [r.term, r.origin])).toEqual([["gastos", "seed"], ["gastos casa", "hint"]]);
+    expect(rows[0]).toMatchObject({ position: 3, tracked: true, error: null, evaluation: { popularitySource: "estimate" } });
+    expect(rows[0]!.evaluation!.popularity).toBeGreaterThan(rows[1]!.evaluation!.popularity!);
+    expect(researcher.progress).toMatchObject({ running: false, done: 2, total: 2, failed: 0 });
+  });
+  it("sin sugerencia no hay popularidad ni oportunidad inventadas", async () => {
+    const { rows } = await research(fakeApple({}));
+    expect(rows[0]).toMatchObject({ evaluation: { popularity: null }, opportunity: null });
+  });
+  it("reutiliza prefijos, búsquedas y evaluaciones recientes", async () => {
+    await research(fakeApple());
+    const again = fakeApple({}, { search: async () => { throw new Error("no debería buscar"); } });
+    const { rows } = await research(again);
+    expect(again.prefixes).toEqual([]);
+    expect(rows[0]!.evaluation).not.toBeNull();
+    expect(store.pending()).toHaveLength(0);
+  });
+  it("un fallo en una palabra no detiene las demás", async () => {
+    const { researcher, rows } = await research(fakeApple({ gastos: 3, "gastos casa": 6 }, {
+      search: async (term) => { if (term === "gastos casa") throw new Error("sin red"); return found([5, 1]); },
+    }));
+    expect(rows.map((r) => r.error)).toEqual([null, "sin red"]);
+    expect(researcher.progress).toMatchObject({ failed: 1, done: 2, message: null });
+  });
+  it("se detiene ante un límite de peticiones y libera el cerrojo", async () => {
+    const { researcher } = await research(fakeApple({}, { hints: async () => { throw new RateLimitedError("apple", Date.now()); } }));
+    expect(researcher.progress.message).toContain("detenida");
+    expect(store.acquireLock("check", "otro", 1000)).toBe(true);
+    expect(researcher.start("x", "es")).toBeNull();
+  });
+  it("compara con un competidor usando lo ya consultado", async () => {
+    await research(fakeApple());
+    store.addApp(info(5), "es");
+    expect(store.gaps(1, 5)).toMatchObject([{ term: "gastos", mine: 3, theirs: 1, tracked: true }]);
+    expect(store.gaps(5, 1)).toEqual([]);
+  });
+});
+
 describe("Store", () => {
   it("un competidor añadido después aprovecha las búsquedas guardadas", async () => {
     await new Checker(store, async () => found([7, 1])).run();
@@ -117,7 +179,7 @@ describe("Store", () => {
 });
 
 describe("API", () => {
-  const api = () => createApi(store, new Checker(store, async () => found([1, 2])), async (ids) => ids.filter((id) => id !== 404404).map(info));
+  const api = () => createApi(store, new Checker(store, async () => found([1, 2])), new Researcher(store, fakeApple()), async (ids) => ids.filter((id) => id !== 404404).map(info));
   const post = (path: string, body: unknown, headers = {}) =>
     api().request(`http://localhost${path}`, { method: "POST", body: JSON.stringify(body), headers: { "Content-Type": "application/json", ...headers } });
 
@@ -137,6 +199,16 @@ describe("API", () => {
     expect((await post("/api/check", {}, { Origin: "https://evil.com" })).status).toBe(403);
     expect((await api().request("http://evil.com/api/apps")).status).toBe(403);
     expect((await api().request("http://127.0.0.1:4600/api/apps", { headers: { Origin: "http://localhost:4600" } })).status).toBe(200);
+  });
+  it("investiga y valida la entrada", async () => {
+    const server = api();
+    const send = (body: unknown) => server.request("http://localhost/api/research", { method: "POST", body: JSON.stringify(body) });
+    expect((await send({ seed: " ", country: "es" })).status).toBe(400);
+    expect((await send({ seed: "a", country: "zz" })).status).toBe(400);
+    expect((await send({ seed: "Gastos", country: "es" })).status).toBe(202);
+    expect((await send({ seed: "otra", country: "es" })).status).toBe(409);
+    expect((await server.request("http://localhost/api/research/1?app=1")).status).toBe(200);
+    expect((await server.request("http://localhost/api/research/1")).status).toBe(400);
   });
   it("exporta CSV", async () => {
     await new Checker(store, async () => found([2, 1])).run();

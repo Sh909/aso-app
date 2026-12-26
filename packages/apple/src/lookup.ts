@@ -9,7 +9,13 @@ export interface AppInfo {
   ratingCount: number | null;
 }
 
-export function parseItunesApp(raw: unknown): AppInfo | null {
+/** La consulta por identificador añade fechas que la búsqueda interna no trae completas. */
+export interface AppDetails extends AppInfo {
+  releasedAt: string | null;
+  updatedAt: string | null;
+}
+
+export function parseItunesApp(raw: unknown): AppDetails | null {
   if (raw === null || typeof raw !== "object") return null;
   const app = raw as Record<string, unknown>;
   if (typeof app.trackId !== "number" || typeof app.trackName !== "string") return null;
@@ -20,11 +26,13 @@ export function parseItunesApp(raw: unknown): AppInfo | null {
     icon: typeof app.artworkUrl100 === "string" ? app.artworkUrl100 : null,
     rating: typeof app.averageUserRating === "number" ? app.averageUserRating : null,
     ratingCount: typeof app.userRatingCount === "number" ? app.userRatingCount : null,
+    releasedAt: typeof app.releaseDate === "string" ? app.releaseDate : null,
+    updatedAt: typeof app.currentVersionReleaseDate === "string" ? app.currentVersionReleaseDate : null,
   };
 }
 
 /** Ficha básica de hasta 200 apps en una sola petición. Las que no existen en ese país no aparecen. */
-export async function lookupApps(ids: number[], country: string): Promise<AppInfo[]> {
+export async function lookupApps(ids: number[], country: string): Promise<AppDetails[]> {
   if (ids.length === 0) return [];
   if (ids.length > 200) throw new Error("Máximo 200 apps por consulta");
   const query = new URLSearchParams({ id: ids.join(","), country, entity: "software" });
